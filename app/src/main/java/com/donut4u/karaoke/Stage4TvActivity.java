@@ -26,6 +26,11 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Locale;
@@ -48,6 +53,10 @@ public class Stage4TvActivity extends Activity {
     private static final String EXTRA_URI = "stage4_song_uri";
     private static final String EXTRA_TYPE = "stage4_song_type";
     private static final String EXTRA_LRC_URI = "stage4_song_lrc_uri";
+
+    private static final int SONGHUB_SECTOR_SIZE = 2048;
+    private static final long MAX_SONGHUB_SLICE_BYTES =
+            64L * 1024L * 1024L;
 
     private static final int BACKGROUND = Color.rgb(8, 20, 25);
     private static final int PANEL = Color.rgb(20, 39, 42);
@@ -222,9 +231,12 @@ public class Stage4TvActivity extends Activity {
 
         if (scheme == null) return false;
 
-        if ("songhub-midi".equalsIgnoreCase(scheme)
-                || "songhub-index".equalsIgnoreCase(scheme)) {
+        if ("songhub-index".equalsIgnoreCase(scheme)) {
             return false;
+        }
+
+        if ("songhub-midi".equalsIgnoreCase(scheme)) {
+            return canReadSongHubMidi(uri);
         }
 
         try {
@@ -352,8 +364,7 @@ public class Stage4TvActivity extends Activity {
             return false;
         }
 
-        return !safeUri.startsWith("songhub-index://")
-                && !safeUri.startsWith("songhub-midi://");
+        return !safeUri.startsWith("songhub-index://");
     }
 
     private void buildScreen() {
@@ -913,15 +924,37 @@ public class Stage4TvActivity extends Activity {
             return;
         }
 
-        if (!canReadUri(Uri.parse(song.uri))) {
+        final Uri sourceUri;
+
+        try {
+            sourceUri = Uri.parse(song.uri);
+        } catch (Exception e) {
             Toast.makeText(
                     this,
-                    "TV cannot access this song file. Import it again on the TV.",
+                    "This song has an invalid media reference.",
                     Toast.LENGTH_LONG
             ).show();
             return;
         }
 
+        if (!canReadUri(sourceUri)) {
+            Toast.makeText(
+                    this,
+                    "TV cannot access this song file. Reconnect the SongHub library or import the file again.",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
+        if (isSongHubMidi(sourceUri)) {
+            extractAndPlaySongHubMidi(song);
+            return;
+        }
+
+        launchSongPlayer(song, song.uri);
+    }
+
+    private void launchSongPlayer(TvSong song, String playableUri) {
         try {
             Intent intent = new Intent(
                     Stage4TvActivity.this,
@@ -930,7 +963,7 @@ public class Stage4TvActivity extends Activity {
 
             intent.putExtra(EXTRA_NUMBER, song.number);
             intent.putExtra(EXTRA_TITLE, song.title);
-            intent.putExtra(EXTRA_URI, song.uri);
+            intent.putExtra(EXTRA_URI, playableUri);
             intent.putExtra(EXTRA_TYPE, song.type);
             intent.putExtra(
                     EXTRA_LRC_URI,
@@ -951,6 +984,299 @@ public class Stage4TvActivity extends Activity {
                     "Could not open the TV karaoke player.",
                     Toast.LENGTH_LONG
             ).show();
+        }
+    }
+
+    private boolean isSongHubMidi(Uri uri) {
+        return uri != null
+                && "songhub-midi".equalsIgnoreCase(uri.getScheme());
+    }
+
+    private boolean canReadSongHubMidi(Uri songHubUri) {
+        if (!isSongHubMidi(songHubUri)) {
+            return false;
+        }
+
+        String blobString = songHubUri.getQueryParameter("blob");
+        String offsetString = songHubUri.getQueryParameter("offset");
+        String lengthString = songHubUri.getQueryParameter("length");
+
+        if (blobString == null
+                || offsetString == null
+                || lengthString == null
+                || blobString.trim().isEmpty()) {
+            return false;
+        }
+
+        try {
+            long sectorOffset = Long.parseLong(offsetString);
+            long sectorLength = Long.parseLong(lengthString);
+
+            if (sectorOffset < 0 || sectorLength <= 0) {
+                return false;
+            }
+
+            long byteOffset = Math.multiplyExact(
+                    sectorOffset,
+                    (long) SONGHUB_SECTOR_SIZE
+            );
+
+            long byteLength = Math.multiplyExact(
+                    sectorLength,
+                    (long) SONGHUB_SECTOR_SIZE
+            );
+
+            if (byteOffset < 0
+                    || byteLength <= 0
+                    || byteLength > MAX_SONGHUB_SLICE_BYTES) {
+                return false;
+            }
+
+            Uri blobUri = Uri.parse(blobString);
+
+            if (!"content".equalsIgnoreCase(blobUri.getScheme())) {
+                return false;
+            }
+
+            try (InputStream input =
+                         getContentResolver().openInputStream(blobUri)) {
+                return input != null;
+            }
+
+        } catch (Exception e) {
+            android.util.Log.w(
+                    "Stage4TV",
+                    "SongHub MIDI blob is not accessible.",
+                    e
+            );
+            return false;
+        }
+    }
+
+    private void extractAndPlaySongHubMidi(TvSong song) {
+        Toast.makeText(
+                this,
+                "Preparing MIDI song…",
+                Toast.LENGTH_SHORT
+        ).show();
+
+        Thread worker = new Thread(() -> {
+            try {
+                File midiFile = extractSongHubRawMidi(song.uri, song.number);
+                String playableUri = midiFile.toURI().toString();
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    launchSongPlayer(song, playableUri);
+                });
+
+            } catch (Exception e) {
+                android.util.Log.e(
+                        "Stage4TV",
+                        "Could not extract SongHub MIDI data.",
+                        e
+                );
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    String message = e.getMessage();
+                    if (message == null || message.trim().isEmpty()) {
+                        message = "Could not prepare this SongHub MIDI song.";
+                    }
+
+                    Toast.makeText(
+                            Stage4TvActivity.this,
+                            message,
+                            Toast.LENGTH_LONG
+                    ).show();
+                });
+            }
+        }, "Stage4-SongHub-MIDI");
+
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private File extractSongHubRawMidi(
+            String songUri,
+            String songNumber
+    ) throws IOException {
+
+        Uri songHubUri = Uri.parse(songUri);
+
+        String blobString = songHubUri.getQueryParameter("blob");
+        String offsetString = songHubUri.getQueryParameter("offset");
+        String lengthString = songHubUri.getQueryParameter("length");
+
+        if (blobString == null
+                || offsetString == null
+                || lengthString == null
+                || blobString.trim().isEmpty()) {
+            throw new IOException(
+                    "This SongHub entry has no linked blob file. Reconnect the SongHub library."
+            );
+        }
+
+        long sectorOffset;
+        long sectorLength;
+
+        try {
+            sectorOffset = Long.parseLong(offsetString);
+            sectorLength = Long.parseLong(lengthString);
+        } catch (NumberFormatException e) {
+            throw new IOException("Invalid SongHub MIDI sector reference.", e);
+        }
+
+        if (sectorOffset < 0 || sectorLength <= 0) {
+            throw new IOException("Invalid SongHub MIDI data range.");
+        }
+
+        final long byteOffset;
+        final long byteLength;
+
+        try {
+            byteOffset = Math.multiplyExact(
+                    sectorOffset,
+                    (long) SONGHUB_SECTOR_SIZE
+            );
+            byteLength = Math.multiplyExact(
+                    sectorLength,
+                    (long) SONGHUB_SECTOR_SIZE
+            );
+        } catch (ArithmeticException e) {
+            throw new IOException("SongHub MIDI data range is too large.", e);
+        }
+
+        if (byteLength > MAX_SONGHUB_SLICE_BYTES) {
+            throw new IOException(
+                    "SongHub MIDI data exceeds the 64 MB supported limit."
+            );
+        }
+
+        Uri blobUri = Uri.parse(blobString);
+
+        if (!"content".equalsIgnoreCase(blobUri.getScheme())) {
+            throw new IOException("Unsupported SongHub blob location.");
+        }
+
+        File directory = new File(getCacheDir(), "stage4_songhub");
+
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new IOException("Cannot create the SongHub MIDI cache folder.");
+        }
+
+        String safeNumber = songNumber == null
+                ? "song"
+                : songNumber.replaceAll("[^A-Za-z0-9_-]", "_");
+
+        if (safeNumber.isEmpty()) {
+            safeNumber = "song";
+        }
+
+        File destination = new File(directory, safeNumber + ".mid");
+        File temporary = new File(directory, safeNumber + ".tmp");
+
+        try (InputStream input =
+                     getContentResolver().openInputStream(blobUri)) {
+
+            if (input == null) {
+                throw new IOException("Cannot open the SongHub blob file.");
+            }
+
+            skipFully(input, byteOffset);
+
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                byte[] buffer = new byte[8192];
+                long remaining = byteLength;
+                int read;
+
+                while (remaining > 0
+                        && (read = input.read(
+                                buffer,
+                                0,
+                                (int) Math.min(buffer.length, remaining))) != -1) {
+                    output.write(buffer, 0, read);
+                    remaining -= read;
+                }
+
+                if (remaining != 0) {
+                    throw new IOException(
+                            "The SongHub blob ended before the indexed MIDI song."
+                    );
+                }
+
+                output.flush();
+            }
+
+        } catch (Exception e) {
+            if (temporary.exists()) {
+                temporary.delete();
+            }
+
+            if (e instanceof IOException) {
+                throw (IOException) e;
+            }
+
+            throw new IOException(
+                    "Could not read the SongHub MIDI data range.",
+                    e
+            );
+        }
+
+        if (temporary.length() < 14) {
+            temporary.delete();
+            throw new IOException("The selected SongHub data is too short for MIDI.");
+        }
+
+        byte[] header = new byte[4];
+
+        try (InputStream check = new FileInputStream(temporary)) {
+            if (check.read(header) != 4
+                    || header[0] != 'M'
+                    || header[1] != 'T'
+                    || header[2] != 'h'
+                    || header[3] != 'd') {
+                temporary.delete();
+                throw new IOException(
+                        "The selected SongHub data is not a standard MIDI file."
+                );
+            }
+        }
+
+        if (destination.exists() && !destination.delete()) {
+            temporary.delete();
+            throw new IOException("Cannot replace the cached SongHub MIDI file.");
+        }
+
+        if (!temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new IOException("Cannot save the cached SongHub MIDI file.");
+        }
+
+        return destination;
+    }
+
+    private void skipFully(InputStream input, long bytes) throws IOException {
+        long remaining = bytes;
+
+        while (remaining > 0) {
+            long skipped = input.skip(remaining);
+
+            if (skipped > 0) {
+                remaining -= skipped;
+            } else {
+                if (input.read() == -1) {
+                    throw new IOException(
+                            "The SongHub blob ended before the MIDI song data."
+                    );
+                }
+                remaining--;
+            }
         }
     }
 
