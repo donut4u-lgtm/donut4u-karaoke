@@ -1,3 +1,4 @@
+
 package com.donut4u.karaoke;
 
 import android.app.Activity;
@@ -38,7 +39,8 @@ import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class Stage1TvActivity extends Activity {
+public class Stage1TvActivity extends Activity
+        implements TvSessionController.TvCommandHandler {
 
     private static final int BACKGROUND =
             Color.rgb(8, 18, 25);
@@ -71,6 +73,10 @@ public class Stage1TvActivity extends Activity {
 
     private LinearLayout playerScreen;
     private WebView player;
+
+    private TvSessionController tvSessionController;
+
+    private String currentPhoneVideoId = "";
 
     private volatile boolean destroyed = false;
 
@@ -105,6 +111,148 @@ public class Stage1TvActivity extends Activity {
 
         hideSystemUi();
         buildSearchScreen();
+
+        tvSessionController =
+                TvSessionController.getInstance(this);
+
+        tvSessionController.registerStageHandler(this);
+        tvSessionController.setActiveStage(1);
+
+        JSONObject lastState =
+                tvSessionController.getLastPhoneState();
+
+        if (lastState != null
+                && lastState.optInt("stage", 0) == 1) {
+            onPhoneStateReceived(
+                    lastState,
+                    tvSessionController.getLastStateSequence()
+            );
+        }
+    }
+
+    @Override
+    public void onPhoneStateReceived(
+            JSONObject state,
+            long sequence
+    ) {
+        if (state == null || destroyed) {
+            return;
+        }
+
+        JSONObject copy;
+
+        try {
+            copy = new JSONObject(state.toString());
+        } catch (Exception e) {
+            return;
+        }
+
+        runOnUiThread(() -> handlePhoneState(copy));
+    }
+
+    private void handlePhoneState(JSONObject state) {
+        if (destroyed
+                || isFinishing()
+                || state == null
+                || state.optInt("stage", 0) != 1) {
+            return;
+        }
+
+        String action = state.optString("action", "")
+                .trim()
+                .toLowerCase();
+
+        String playback = state.optString("playback", "")
+                .trim()
+                .toLowerCase();
+
+        String videoId = state.optString("videoId", "")
+                .trim();
+
+        String title = state.optString(
+                "songTitle",
+                state.optString("title", "YouTube karaoke")
+        );
+
+        String channel = state.optString(
+                "singer",
+                "YouTube"
+        );
+
+        if ("stopped".equals(playback)
+                || "ended".equals(action)
+                || "stop".equals(action)) {
+            currentPhoneVideoId = "";
+            returnToSearch();
+            return;
+        }
+
+        if ("error".equals(playback)
+                || action.startsWith("error")) {
+            if (statusText != null) {
+                statusText.setText(
+                        "Phone playback error: " + action
+                );
+            }
+            return;
+        }
+
+        if ("pause".equals(action)
+                || "paused".equals(playback)) {
+            executePlayerCommand("pauseVideo");
+            return;
+        }
+
+        if ("play".equals(action)
+                || "playing".equals(playback)) {
+            if (videoId.matches("[A-Za-z0-9_-]{6,20}")) {
+                if (!videoId.equals(currentPhoneVideoId)
+                        || player == null) {
+                    playPhoneVideo(
+                            new Video(videoId, title, channel)
+                    );
+                } else {
+                    executePlayerCommand("playVideo");
+                }
+            } else {
+                executePlayerCommand("playVideo");
+            }
+            return;
+        }
+
+        if ("load".equals(action)
+                || "loading".equals(playback)) {
+            if (videoId.matches("[A-Za-z0-9_-]{6,20}")) {
+                if (!videoId.equals(currentPhoneVideoId)
+                        || player == null) {
+                    playPhoneVideo(
+                            new Video(videoId, title, channel)
+                    );
+                }
+            }
+        }
+    }
+
+    private void playPhoneVideo(Video video) {
+        if (destroyed || video == null) {
+            return;
+        }
+
+        currentPhoneVideoId = video.id;
+        showPlayerScreen(video);
+    }
+
+    private void executePlayerCommand(String command) {
+        if (player == null || destroyed) {
+            return;
+        }
+
+        player.evaluateJavascript(
+                "if(window.donutPlayer){window.donutPlayer."
+                        + command
+                        + "();}",
+                null
+        );
     }
 
     private int dp(float value) {
@@ -672,10 +820,13 @@ public class Stage1TvActivity extends Activity {
             return;
         }
 
+        currentPhoneVideoId = "";
         showPlayerScreen(video);
     }
 
     private void showPlayerScreen(Video video) {
+        destroyPlayer();
+
         playerScreen = new LinearLayout(this);
         playerScreen.setOrientation(
                 LinearLayout.VERTICAL
@@ -888,6 +1039,10 @@ public class Stage1TvActivity extends Activity {
     protected void onDestroy() {
         destroyed = true;
         searchGeneration++;
+
+        if (tvSessionController != null) {
+            tvSessionController.unregisterStageHandler(this);
+        }
 
         destroyPlayer();
 
