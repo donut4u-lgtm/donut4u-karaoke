@@ -1,4 +1,3 @@
-
 package com.donut4u.karaoke;
 
 import android.app.Activity;
@@ -691,7 +690,25 @@ public class Stage4TvActivity extends Activity {
                     if (requestedStage >= 1 && requestedStage <= 3) {
                         runOnUiThread(() -> {
                             if (!activityDestroyed && !isFinishing()) {
-                                finish();
+                                Intent monitorIntent = new Intent(
+                                        Stage4TvActivity.this,
+                                        TvMonitorActivity.class
+                                );
+
+                                monitorIntent.addFlags(
+                                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                );
+
+                                try {
+                                    startActivity(monitorIntent);
+                                } catch (Exception error) {
+                                    android.util.Log.e(
+                                            "Stage4TV",
+                                            "Could not return to the TV monitor after a phone stage change.",
+                                            error
+                                    );
+                                }
                             }
                         });
                     }
