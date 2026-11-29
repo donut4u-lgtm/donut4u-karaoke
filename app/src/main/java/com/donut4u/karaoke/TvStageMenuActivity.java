@@ -1,3 +1,4 @@
+
 package com.donut4u.karaoke;
 
 import android.app.Activity;
@@ -26,19 +27,25 @@ public class TvStageMenuActivity extends Activity {
     public static final String EXTRA_TV_PHONE_CONTROLLED =
             "com.donut4u.karaoke.EXTRA_TV_PHONE_CONTROLLED";
 
-    private static final int BG = Color.rgb(8, 18, 25);
+    private static final int BG = Color.rgb(5, 12, 18);
     private static final int PANEL = Color.rgb(18, 42, 48);
+    private static final int PANEL_DARK = Color.rgb(10, 25, 32);
     private static final int GREEN = Color.rgb(50, 220, 130);
     private static final int WHITE = Color.WHITE;
+    private static final int MUTED = Color.rgb(190, 205, 210);
+
+    private LinearLayout root;
+    private LinearLayout modeChoiceContainer;
+    private LinearLayout pairingContainer;
+    private LinearLayout stageButtonsContainer;
 
     private TextView tvPairingCodeText;
     private TextView tvPairingStatusText;
-
-    private LinearLayout stageButtonsContainer;
     private Button stage4TvButton;
 
     private TvSessionController sessionController;
 
+    private boolean pairingMode = false;
     private boolean phonePaired = false;
     private boolean openingStage = false;
     private boolean waitingForStageReturn = false;
@@ -59,7 +66,7 @@ public class TvStageMenuActivity extends Activity {
 
                 if (!phonePaired && tvPairingStatusText != null) {
                     tvPairingStatusText.setText(
-                            "READY - CONNECT YOUR PHONE"
+                            "READY - ENTER THIS CODE ON YOUR PHONE"
                     );
                 }
             });
@@ -75,7 +82,7 @@ public class TvStageMenuActivity extends Activity {
             runOnUiThread(() -> {
                 if (tvPairingStatusText != null) {
                     tvPairingStatusText.setText(
-                            "PAIRING ERROR: " + message
+                            "CONNECTION ERROR: " + message
                     );
                 }
             });
@@ -112,7 +119,76 @@ public class TvStageMenuActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
 
         buildMenu();
+        showModeChoice();
+    }
+
+    private void showModeChoice() {
+        pairingMode = false;
+        phonePaired = false;
+
+        if (modeChoiceContainer != null) {
+            modeChoiceContainer.setVisibility(View.VISIBLE);
+        }
+
+        if (pairingContainer != null) {
+            pairingContainer.setVisibility(View.GONE);
+        }
+
+        updateStageMenuVisibility();
+    }
+
+    private void selectPhonePairing() {
+        pairingMode = true;
+        phonePaired = false;
+
+        if (modeChoiceContainer != null) {
+            modeChoiceContainer.setVisibility(View.GONE);
+        }
+
+        if (pairingContainer != null) {
+            pairingContainer.setVisibility(View.VISIBLE);
+        }
+
+        if (tvPairingCodeText != null) {
+            tvPairingCodeText.setText("------");
+        }
+
+        if (tvPairingStatusText != null) {
+            tvPairingStatusText.setText(
+                    "STARTING PHONE CONNECTION..."
+            );
+        }
+
+        updateStageMenuVisibility();
         startTvSession();
+    }
+
+    private void selectTvRemoteOnly() {
+        pairingMode = false;
+        phonePaired = false;
+
+        if (modeChoiceContainer != null) {
+            modeChoiceContainer.setVisibility(View.GONE);
+        }
+
+        if (pairingContainer != null) {
+            pairingContainer.setVisibility(View.GONE);
+        }
+
+        updateStageMenuVisibility();
+
+        if (stageButtonsContainer != null) {
+            stageButtonsContainer.setVisibility(View.VISIBLE);
+        }
+
+        if (stage4TvButton != null) {
+            stage4TvButton.setVisibility(View.VISIBLE);
+        }
+
+        if (stageButtonsContainer != null
+                && stageButtonsContainer.getChildCount() > 0) {
+            stageButtonsContainer.getChildAt(0).requestFocus();
+        }
     }
 
     private void startTvSession() {
@@ -122,6 +198,7 @@ public class TvStageMenuActivity extends Activity {
                 );
 
         sessionController.startSession(sessionObserver);
+        sessionController.setObserver(sessionObserver);
 
         String currentCode =
                 sessionController.getPairingCode();
@@ -132,8 +209,6 @@ public class TvStageMenuActivity extends Activity {
 
             tvPairingCodeText.setText(currentCode);
         }
-
-        updateStageMenuVisibility();
     }
 
     private void handleConnectionStatus(String message) {
@@ -148,7 +223,6 @@ public class TvStageMenuActivity extends Activity {
             lastOpenedStage = -1;
 
             updateStageMenuVisibility();
-
             openPhoneMonitor();
             return;
         }
@@ -160,7 +234,24 @@ public class TvStageMenuActivity extends Activity {
             openingStage = false;
             lastOpenedStage = -1;
 
+            if (tvPairingCodeText != null
+                    && sessionController != null) {
+
+                String code = sessionController.getPairingCode();
+
+                tvPairingCodeText.setText(
+                        code == null || code.isEmpty()
+                                ? "------" : code
+                );
+            }
+
             updateStageMenuVisibility();
+
+            if (pairingMode && tvPairingStatusText != null) {
+                tvPairingStatusText.setText(
+                        "PHONE DISCONNECTED - WAITING FOR RECONNECTION"
+                );
+            }
         }
     }
 
@@ -200,20 +291,17 @@ public class TvStageMenuActivity extends Activity {
     }
 
     private void updateStageMenuVisibility() {
+        boolean showLocalStages = !pairingMode && !phonePaired;
+
         if (stageButtonsContainer != null) {
             stageButtonsContainer.setVisibility(
-                    phonePaired ? View.GONE : View.VISIBLE
+                    showLocalStages ? View.VISIBLE : View.GONE
             );
         }
 
-        // Stage 4 remains available as a TV-local stage.
         if (stage4TvButton != null) {
-            stage4TvButton.setVisibility(View.VISIBLE);
-        }
-
-        if (tvPairingStatusText != null && !phonePaired) {
-            tvPairingStatusText.setText(
-                    "TV ONLY MODE - USE YOUR TV REMOTE"
+            stage4TvButton.setVisibility(
+                    showLocalStages ? View.VISIBLE : View.GONE
             );
         }
     }
@@ -223,7 +311,7 @@ public class TvStageMenuActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BG);
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(
@@ -241,52 +329,127 @@ public class TvStageMenuActivity extends Activity {
         title.setTextSize(30);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-
         root.addView(title, matchWrap());
 
         TextView subtitle = new TextView(this);
-        subtitle.setText(
-                "TV ONLY OR PHONE-CONTROLLED KARAOKE"
-        );
+        subtitle.setText("CHOOSE HOW TO USE YOUR TV");
         subtitle.setTextColor(WHITE);
         subtitle.setTextSize(18);
         subtitle.setGravity(Gravity.CENTER);
         subtitle.setPadding(0, dp(10), 0, dp(24));
-
         root.addView(subtitle, matchWrap());
+
+        buildModeChoices();
+        buildPairingPanel();
+        buildStageButtons();
+
+        setContentView(scroll);
+        showModeChoice();
+    }
+
+    private void buildModeChoices() {
+        modeChoiceContainer = new LinearLayout(this);
+        modeChoiceContainer.setOrientation(LinearLayout.VERTICAL);
+        modeChoiceContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+        modeChoiceContainer.setPadding(
+                dp(18), dp(18), dp(18), dp(18)
+        );
+        modeChoiceContainer.setBackground(background(PANEL_DARK));
+
+        TextView prompt = new TextView(this);
+        prompt.setText("SELECT YOUR CONTROL METHOD");
+        prompt.setTextColor(WHITE);
+        prompt.setTextSize(17);
+        prompt.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        prompt.setGravity(Gravity.CENTER);
+        prompt.setPadding(0, 0, 0, dp(18));
+        modeChoiceContainer.addView(prompt, matchWrap());
+
+        Button phoneButton = createMenuButton(
+                "PHONE PAIRING\nControl karaoke using your phone"
+        );
+        phoneButton.setOnClickListener(v -> selectPhonePairing());
+
+        LinearLayout.LayoutParams phoneParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(86)
+                );
+        phoneParams.bottomMargin = dp(14);
+        modeChoiceContainer.addView(phoneButton, phoneParams);
+
+        Button remoteButton = createMenuButton(
+                "TV REMOTE ONLY\nUse the TV remote and TV keyboard"
+        );
+        remoteButton.setOnClickListener(v -> selectTvRemoteOnly());
+
+        LinearLayout.LayoutParams remoteParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(86)
+                );
+        modeChoiceContainer.addView(remoteButton, remoteParams);
+
+        root.addView(modeChoiceContainer, matchWrap());
+    }
+
+    private void buildPairingPanel() {
+        pairingContainer = new LinearLayout(this);
+        pairingContainer.setOrientation(LinearLayout.VERTICAL);
+        pairingContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+        pairingContainer.setPadding(
+                dp(20), dp(18), dp(20), dp(18)
+        );
+        pairingContainer.setBackground(background(PANEL_DARK));
 
         TextView pairingLabel = new TextView(this);
         pairingLabel.setText("PHONE PAIRING CODE");
         pairingLabel.setTextColor(WHITE);
-        pairingLabel.setTextSize(15);
+        pairingLabel.setTextSize(16);
         pairingLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         pairingLabel.setGravity(Gravity.CENTER);
-        pairingLabel.setPadding(0, dp(2), 0, dp(4));
-
-        root.addView(pairingLabel, matchWrap());
+        pairingLabel.setPadding(0, 0, 0, dp(8));
+        pairingContainer.addView(pairingLabel, matchWrap());
 
         tvPairingCodeText = new TextView(this);
         tvPairingCodeText.setText("------");
         tvPairingCodeText.setTextColor(GREEN);
-        tvPairingCodeText.setTextSize(40);
+        tvPairingCodeText.setTextSize(42);
         tvPairingCodeText.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         tvPairingCodeText.setGravity(Gravity.CENTER);
         tvPairingCodeText.setLetterSpacing(0.18f);
-        tvPairingCodeText.setPadding(0, 0, 0, dp(2));
-
-        root.addView(tvPairingCodeText, matchWrap());
+        tvPairingCodeText.setPadding(0, dp(4), 0, dp(8));
+        pairingContainer.addView(tvPairingCodeText, matchWrap());
 
         tvPairingStatusText = new TextView(this);
         tvPairingStatusText.setText(
                 "STARTING PHONE CONNECTION..."
         );
-        tvPairingStatusText.setTextColor(WHITE);
-        tvPairingStatusText.setTextSize(13);
+        tvPairingStatusText.setTextColor(MUTED);
+        tvPairingStatusText.setTextSize(14);
         tvPairingStatusText.setGravity(Gravity.CENTER);
-        tvPairingStatusText.setPadding(0, 0, 0, dp(12));
+        tvPairingStatusText.setPadding(0, 0, 0, dp(14));
+        pairingContainer.addView(tvPairingStatusText, matchWrap());
 
-        root.addView(tvPairingStatusText, matchWrap());
+        Button backButton = createMenuButton("BACK TO CONTROL CHOICE");
+        backButton.setOnClickListener(v -> {
+            if (sessionController != null) {
+                sessionController.endSession();
+                sessionController = null;
+            }
 
+            showModeChoice();
+        });
+
+        pairingContainer.addView(backButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(64)
+        ));
+
+        root.addView(pairingContainer, matchWrap());
+    }
+
+    private void buildStageButtons() {
         stageButtonsContainer = new LinearLayout(this);
         stageButtonsContainer.setOrientation(
                 LinearLayout.VERTICAL
@@ -316,22 +479,17 @@ public class TvStageMenuActivity extends Activity {
         root.addView(stageButtonsContainer, matchWrap());
 
         stage4TvButton = createStageButton(
-                "STAGE 4  -  TV SONGBOOK (TV ONLY)",
+                "STAGE 4  -  TV SONGBOOK",
                 4
         );
 
         LinearLayout.LayoutParams stage4Params = matchWrap();
         stage4Params.topMargin = dp(10);
-
         root.addView(stage4TvButton, stage4Params);
-
-        setContentView(scroll);
-
-        updateStageMenuVisibility();
     }
 
     private void addStageButton(
-            LinearLayout root,
+            LinearLayout container,
             String label,
             int stage
     ) {
@@ -344,11 +502,22 @@ public class TvStageMenuActivity extends Activity {
                 );
 
         lp.bottomMargin = dp(14);
-
-        root.addView(button, lp);
+        container.addView(button, lp);
     }
 
     private Button createStageButton(String label, int stage) {
+        Button button = createMenuButton(label);
+
+        button.setOnClickListener(v -> {
+            if (!pairingMode && !phonePaired) {
+                openStage(stage, false);
+            }
+        });
+
+        return button;
+    }
+
+    private Button createMenuButton(String label) {
         Button button = new Button(this);
 
         button.setText(label);
@@ -358,19 +527,10 @@ public class TvStageMenuActivity extends Activity {
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setBackground(background(PANEL));
         button.setPadding(
-                dp(18),
-                dp(18),
-                dp(18),
-                dp(18)
+                dp(18), dp(12), dp(18), dp(12)
         );
         button.setFocusable(true);
         button.setFocusableInTouchMode(true);
-
-        button.setOnClickListener(v -> {
-            if (stage == 4 || !phonePaired) {
-                openStage(stage, false);
-            }
-        });
 
         return button;
     }
@@ -417,7 +577,6 @@ public class TvStageMenuActivity extends Activity {
         }
 
         waitingForStageReturn = true;
-
         startActivity(intent);
     }
 
@@ -450,7 +609,7 @@ public class TvStageMenuActivity extends Activity {
     protected void onResume() {
         super.onResume();
 
-        if (sessionController != null) {
+        if (sessionController != null && pairingMode) {
             sessionController.setObserver(sessionObserver);
         }
 
@@ -465,7 +624,7 @@ public class TvStageMenuActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (sessionController != null) {
+        if (sessionController != null && pairingMode) {
             sessionController.setObserver(null);
         }
 
