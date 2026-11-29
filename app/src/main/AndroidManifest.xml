@@ -15,12 +15,11 @@
 
     <application
         android:allowBackup="true"
-        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
         android:label="Donut4U Karaoke"
-        android:icon="@drawable/donut4u_icon"
-        android:roundIcon="@drawable/donut4u_icon"
-        android:usesCleartextTraffic="false"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Donut4UKaraoke">
 
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
@@ -28,89 +27,34 @@
 
         <activity
             android:name=".PhoneRemoteActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="false" />
 
         <activity
             android:name=".TvMonitorActivity"
-            android:exported="false"
-            android:screenOrientation="landscape" />
+            android:exported="false" />
 
         <activity
             android:name=".Stage1TvActivity"
-            android:exported="false"
-            android:screenOrientation="landscape"
-            android:hardwareAccelerated="true" />
+            android:exported="false" />
 
         <activity
             android:name=".Stage4TvActivity"
-            android:exported="false"
-            android:screenOrientation="landscape" />
+            android:exported="false" />
 
         <activity
             android:name=".Stage4TvPlayerActivity"
-            android:exported="false"
-            android:screenOrientation="landscape"
-            android:hardwareAccelerated="true" />
+            android:exported="false" />
 
         <activity
             android:name=".TvStageMenuActivity"
-            android:exported="true"
-            android:screenOrientation="landscape">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".Stage3MediaFireActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".Stage3KaraokeMakerActivity"
-            android:exported="false"
-            android:hardwareAccelerated="true" />
-
-        <activity
-            android:name=".Stage3PlayerActivity"
-            android:exported="false"
-            android:hardwareAccelerated="true" />
-
-        <activity
-            android:name=".Stage3QueueActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".Stage3SongHubRemoteActivity"
-            android:exported="false"
-            android:hardwareAccelerated="true" />
-
-        <activity
-            android:name=".Stage3SongbookActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".Stage3PostFileUploadActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".Stage3PostFileSearchActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".KaraokeStudioActivity"
-            android:exported="false"
-            android:hardwareAccelerated="true" />
-
-        <activity
-            android:name=".OnlineSongActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".AuthActivity"
-            android:exported="false" />
-
+        <!-- Existing phone app launcher -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
