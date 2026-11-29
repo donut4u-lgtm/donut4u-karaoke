@@ -377,6 +377,8 @@ public final class TvKeyboardReceiver {
 
         pairingCode = "";
 
+        notifyPairingCode("");
+
         notifyStatus("Phone connection ended.");
     }
 
@@ -530,6 +532,31 @@ public final class TvKeyboardReceiver {
                     } catch (Exception ignored) {
                     }
                 }
+
+                /*
+                 * A successful pairing consumes the current code.
+                 * Once that phone disconnects, issue a fresh code.
+                 */
+                if (running && pairingCode.isEmpty()) {
+                    String nextCode = generatePairingCode();
+
+                    synchronized (TvKeyboardReceiver.this) {
+                        if (running && pairingCode.isEmpty()) {
+                            pairingCode = nextCode;
+                        } else {
+                            nextCode = "";
+                        }
+                    }
+
+                    if (running && !nextCode.isEmpty()) {
+                        notifyPairingCode(nextCode);
+
+                        notifyStatus(
+                                "Phone disconnected. "
+                                        + "A new pairing code is ready."
+                        );
+                    }
+                }
             }
         }
     }
@@ -602,6 +629,16 @@ public final class TvKeyboardReceiver {
                 );
                 return;
             }
+
+            /*
+             * Consume the code immediately after successful pairing.
+             * The connected phone keeps its socket for the full session.
+             */
+            synchronized (TvKeyboardReceiver.this) {
+                pairingCode = "";
+            }
+
+            notifyPairingCode("");
 
             socket.setSoTimeout(0);
 
@@ -1607,11 +1644,10 @@ public final class TvKeyboardReceiver {
         mainHandler.post(() -> {
             Listener listener = activeListener;
 
-            if (running
-                    && sessionEnabled
-                    && listener != null
-                    && !code.isEmpty()) {
-                listener.onPairingCodeReady(code);
+            if (sessionEnabled && listener != null) {
+                listener.onPairingCodeReady(
+                        code == null ? "" : code
+                );
             }
         });
     }
