@@ -1,3 +1,4 @@
+
 package com.donut4u.karaoke;
 
 import android.Manifest;
@@ -778,7 +779,7 @@ public class OnlineSongActivity extends Activity {
         root.addView(subtitle, fullWidthWrap());
 
         phoneKeyboardButton =
-                makeButton("USE PHONE AS KEYBOARD");
+                makeButton("CONNECT TO TV");
 
         LinearLayout.LayoutParams phoneKeyboardParams =
                 fullWidth(dp(50));
