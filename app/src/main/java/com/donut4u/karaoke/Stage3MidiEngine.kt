@@ -149,7 +149,7 @@ class Stage3MidiEngine private constructor(
 
             Log.e(
                 TAG,
-                "Could not append diagnostic checkpoint.",
+                "Could not append diagnostic file.",
                 error
             )
         }
@@ -614,59 +614,70 @@ class Stage3MidiEngine private constructor(
 
             val transferFile = tvCopy
 
-            tvTransferWorker.execute {
+            synchronized(this) {
 
-                try {
+                // Coordinate submission with release(). If release wins
+                // first, the unused copy is deleted by this method's
+                // finally block. If submission wins first, release()
+                // performs a graceful shutdown and lets this transfer finish.
+                if (!isSessionActive(sessionId)) {
+                    return
+                }
 
-                    if (
-                        !transferFile.isFile ||
-                        !transferFile.canRead()
-                    ) {
-                        throw IllegalStateException(
-                            "The independent TV MIDI copy is unavailable."
-                        )
-                    }
-
-                    markDiagnostic(
-                        "TV_MIDI_TRANSFER_STARTED bytes=" +
-                            transferFile.length()
-                    )
-
-                    manager.sendMediaFile(
-                        transferFile,
-                        MIME_MIDI,
-                        transferId
-                    )
-
-                    markDiagnostic(
-                        "TV_MIDI_TRANSFER_COMPLETED id=" +
-                            transferId
-                    )
-
-                    Log.i(
-                        TAG,
-                        "Stage 3 MIDI file successfully transferred to TV."
-                    )
-
-                } catch (error: Exception) {
-
-                    markDiagnostic(
-                        "TV_MIDI_TRANSFER_FAILED " +
-                            error.javaClass.simpleName +
-                            ": " + error.message
-                    )
-
-                    Log.w(
-                        TAG,
-                        "TV MIDI transfer failed; phone playback continues.",
-                        error
-                    )
-
-                } finally {
+                tvTransferWorker.execute {
 
                     try {
-                        transferFile.delete()
-                    } catch (_: Exception) {
+
+                        if (
+                            !transferFile.isFile ||
+                            !transferFile.canRead()
+                        ) {
+                            throw IllegalStateException(
+                                "The independent TV MIDI copy is unavailable."
+                            )
+                        }
+
+                        markDiagnostic(
+                            "TV_MIDI_TRANSFER_STARTED bytes=" +
+                                transferFile.length()
+                        )
+
+                        manager.sendMediaFile(
+                            transferFile,
+                            MIME_MIDI,
+                            transferId
+                        )
+
+                        markDiagnostic(
+                            "TV_MIDI_TRANSFER_COMPLETED id=" +
+                                transferId
+                        )
+
+                        Log.i(
+                            TAG,
+                            "Stage 3 MIDI file successfully transferred to TV."
+                        )
+
+                    } catch (error: Exception) {
+
+                        markDiagnostic(
+                            "TV_MIDI_TRANSFER_FAILED " +
+                                error.javaClass.simpleName +
+                                ": " + error.message
+                        )
+
+                        Log.w(
+                            TAG,
+                            "TV MIDI transfer failed; phone playback continues.",
+                            error
+                        )
+
+                    } finally {
+
+                        try {
+                            transferFile.delete()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
@@ -1437,7 +1448,10 @@ class Stage3MidiEngine private constructor(
 
         // Do not delete TV transfer files here. An active transfer
         // owns its independent copy and deletes it in its finally block.
-        tvTransferWorker.shutdownNow()
+        //
+        // Graceful shutdown is essential: already submitted transfers
+        // must finish even after phone MIDI playback is released.
+        tvTransferWorker.shutdown()
     }
 }
 
