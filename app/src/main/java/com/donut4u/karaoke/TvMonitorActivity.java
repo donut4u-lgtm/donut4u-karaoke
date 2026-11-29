@@ -1,6 +1,7 @@
 package com.donut4u.karaoke;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -121,6 +122,15 @@ public class TvMonitorActivity extends Activity
 
     private boolean destroyed;
     private boolean videoLoaded;
+
+    /*
+     * Keeps the monitor from launching Stage4TvActivity repeatedly
+     * while the phone continues sending Stage 4 state updates.
+     *
+     * This remains true while Stage 4 is displayed above this Activity.
+     * It is reset when a Stage 1–3 state arrives.
+     */
+    private boolean stage4ScreenOpen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -298,6 +308,7 @@ public class TvMonitorActivity extends Activity
                 dp(8),
                 dp(8)
         );
+
         lyricsScroll.setClipToPadding(false);
         lyricsScroll.setOverScrollMode(
                 ScrollView.OVER_SCROLL_NEVER
@@ -485,9 +496,69 @@ public class TvMonitorActivity extends Activity
 
         int stage = state.optInt("stage", 0);
 
+        /*
+         * Stage 4 is a separate TV Activity.
+         *
+         * Do not send Stage 4 state through the Stage 1–3 playback
+         * renderer. Launch Stage4TvActivity only once, and leave this
+         * monitor underneath it so the phone session remains alive.
+         */
+        if (stage == 4) {
+
+            if (!stage4ScreenOpen) {
+
+                stage4ScreenOpen = true;
+
+                try {
+
+                    Intent intent =
+                            new Intent(
+                                    TvMonitorActivity.this,
+                                    Stage4TvActivity.class
+                            );
+
+                    intent.putExtra(
+                            TvStageMenuActivity.EXTRA_TV_MODE,
+                            true
+                    );
+
+                    intent.putExtra(
+                            TvStageMenuActivity.EXTRA_TV_PHONE_CONTROLLED,
+                            true
+                    );
+
+                    startActivity(intent);
+
+                } catch (Exception error) {
+
+                    stage4ScreenOpen = false;
+
+                    if (statusView != null) {
+                        statusView.setText(
+                                "COULD NOT OPEN STAGE 4"
+                        );
+                    }
+
+                    android.util.Log.e(
+                            "TvMonitorActivity",
+                            "Could not open Stage 4 TV screen.",
+                            error
+                    );
+                }
+            }
+
+            return;
+        }
+
         if (stage < 1 || stage > 3) {
             return;
         }
+
+        /*
+         * A Stage 1–3 phone state means the phone has left Stage 4.
+         * Reset the guard so a later Stage 4 selection can open again.
+         */
+        stage4ScreenOpen = false;
 
         currentStage = stage;
         applyStageLayout(stage);
@@ -1729,7 +1800,23 @@ public class TvMonitorActivity extends Activity
         hideSystemUi();
 
         if (sessionController != null) {
+
+            /*
+             * Stage4TvActivity may have been displayed above this
+             * monitor. Reclaim the observer when this monitor resumes,
+             * then process the newest phone state.
+             *
+             * If the latest state is still Stage 4, stage4ScreenOpen
+             * prevents another Stage 4 Activity from being launched.
+             */
             sessionController.setObserver(this);
+
+            JSONObject latestState =
+                    sessionController.getLastPhoneState();
+
+            if (latestState != null) {
+                applyPhoneState(latestState);
+            }
         }
     }
 
