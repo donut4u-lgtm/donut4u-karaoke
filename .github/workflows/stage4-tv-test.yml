@@ -1,10 +1,9 @@
-
 name: Stage 4 TV Build and 16 KB APK Verification
 
 on:
   workflow_run:
     workflows:
-      - Stage 4 - MIDI Gain 1.0 Signed Release Build and Verify
+      - Stage 4 - MIDI Gain 1.0 and TV Build Verification
     types:
       - completed
     branches:
