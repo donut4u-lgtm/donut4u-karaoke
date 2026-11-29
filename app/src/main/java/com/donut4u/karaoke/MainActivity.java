@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
             "ca-app-pub-5625332026157890/8915386770";
 
     private static final String APK_URL =
-            "https://github.com/donut4u-lgtm/donut4u-karaoke/releases/download/v1.0.0/Donut4U-Karaoke.apk";
+            "https://github.com/donut4u-lgtm/donut4u-karaoke/releases/latest/download/Donut4U-Karaoke.apk";
 
     private AdView adView;
     private AppOpenAd appOpenAd;
