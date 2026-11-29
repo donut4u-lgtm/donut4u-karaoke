@@ -15,10 +15,10 @@ import java.net.URL;
 public final class AppUpdateChecker {
 
     private static final String VERSION_URL =
-            "https://github.com/donut4u-lgtm/donut4u-karaoke/releases/download/v1.0.0/version.txt";
+            "https://github.com/donut4u-lgtm/donut4u-karaoke/releases/latest/download/version.txt";
 
     private static final String APK_URL =
-            "https://github.com/donut4u-lgtm/donut4u-karaoke/releases/download/v1.0.0/Donut4U-Karaoke.apk";
+            "https://github.com/donut4u-lgtm/donut4u-karaoke/releases/latest/download/Donut4U-Karaoke.apk";
 
     private AppUpdateChecker() {
         // Utility class.
@@ -43,6 +43,7 @@ public final class AppUpdateChecker {
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(10000);
                 connection.setReadTimeout(10000);
+                connection.setInstanceFollowRedirects(true);
                 connection.setUseCaches(false);
                 connection.setRequestProperty(
                         "Cache-Control",
@@ -79,12 +80,15 @@ public final class AppUpdateChecker {
                 if (latestVersionCode > installedVersionCode) {
                     final int availableVersion = latestVersionCode;
 
-                    activity.runOnUiThread(() ->
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isFinishing()
+                                && !activity.isDestroyed()) {
                             showUpdateDialog(
                                     activity,
                                     availableVersion
-                            )
-                    );
+                            );
+                        }
+                    });
                 }
 
             } catch (Exception ignored) {
