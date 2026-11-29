@@ -166,8 +166,29 @@ public final class TvSessionController
      * Changes the session observer without restarting
      * or disabling the shared receiver.
      */
-    public void setObserver(Observer sessionObserver) {
+    public synchronized void setObserver(
+            Observer sessionObserver
+    ) {
         observer = sessionObserver;
+    }
+
+    /**
+     * Clears the observer only if it is still the
+     * same observer supplied by the caller.
+     *
+     * This prevents an older Activity from clearing
+     * a newer Activity's observer during destruction.
+     *
+     * This method never stops the shared TV session.
+     */
+    public synchronized void clearObserver(
+            Observer expectedObserver
+    ) {
+
+        if (expectedObserver != null
+                && observer == expectedObserver) {
+            observer = null;
+        }
     }
 
     /**
