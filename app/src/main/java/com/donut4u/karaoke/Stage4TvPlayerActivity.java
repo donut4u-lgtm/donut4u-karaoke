@@ -31,6 +31,10 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -515,15 +519,9 @@ public class Stage4TvPlayerActivity extends Activity {
                                         usingLrcFallback = true;
                                         loadLrcLyrics();
 
-                                        if (!lrcLines.isEmpty()) {
-                                            statusLabel.setText(
-                                                    "MIDI / KAR PLAYING - LRC LYRICS"
-                                            );
-                                        } else {
-                                            lyricsLabel.setText(
-                                                    "No embedded MIDI lyrics and the matching LRC file could not be loaded."
-                                            );
-                                        }
+                                        statusLabel.setText(
+                                                "MIDI / KAR PLAYING - LOADING LRC"
+                                        );
 
                                     } else {
                                         usingLrcFallback = false;
@@ -949,6 +947,14 @@ public class Stage4TvPlayerActivity extends Activity {
         updateLrcDisplay(position);
     }
 
+    /*
+     * LRC loading supports:
+     * - Android document-picker content:// URIs
+     * - Local file:// URIs
+     * - HTTP and HTTPS URLs
+     *
+     * All file and network operations run on a worker thread.
+     */
     private void loadLrcLyrics() {
         lrcLines.clear();
         lastLrcLine = Integer.MIN_VALUE;
@@ -960,101 +966,190 @@ public class Stage4TvPlayerActivity extends Activity {
             return;
         }
 
-        Pattern timestampPattern = Pattern.compile(
-                "\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]"
-        );
+        final String source = lrcUri.trim();
 
-        try {
-            InputStream input = getContentResolver().openInputStream(
-                    Uri.parse(lrcUri)
+        if (lyricsLabel != null) {
+            lyricsLabel.setText("Loading timed lyrics...");
+        }
+
+        Thread loader = new Thread(() -> {
+            ArrayList<LrcLine> parsedLines = new ArrayList<>();
+            String failure = null;
+
+            Pattern timestampPattern = Pattern.compile(
+                    "\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]"
             );
 
-            if (input == null) {
-                showLrcUnavailable(
-                        "The linked LRC file could not be opened."
-                );
-                return;
-            }
+            try {
+                Uri uri = Uri.parse(source);
+                String scheme = uri.getScheme();
 
-            try (
-                    InputStream safeInput = input;
-                    BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(
-                                    safeInput,
-                                    StandardCharsets.UTF_8
-                            )
-                    )
-            ) {
-                String line;
+                InputStream input;
 
-                while ((line = reader.readLine()) != null) {
-                    if (!line.isEmpty()
-                            && line.charAt(0) == '\uFEFF') {
-                        line = line.substring(1);
+                if ("http".equalsIgnoreCase(scheme)
+                        || "https".equalsIgnoreCase(scheme)) {
+
+                    HttpURLConnection connection =
+                            (HttpURLConnection) new URL(source)
+                                    .openConnection();
+
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(20000);
+                    connection.setInstanceFollowRedirects(true);
+                    connection.setRequestMethod("GET");
+                    connection.setRequestProperty(
+                            "Accept",
+                            "text/plain, */*"
+                    );
+                    connection.setRequestProperty(
+                            "User-Agent",
+                            "Donut4U-Karaoke-Android"
+                    );
+
+                    int responseCode = connection.getResponseCode();
+
+                    if (responseCode < 200 || responseCode >= 300) {
+                        connection.disconnect();
+
+                        throw new IOException(
+                                "HTTP " + responseCode
+                        );
                     }
 
-                    Matcher matcher =
-                            timestampPattern.matcher(line);
+                    final HttpURLConnection safeConnection =
+                            connection;
 
-                    ArrayList<Long> timestamps = new ArrayList<>();
-
-                    while (matcher.find()) {
-                        long minutes =
-                                Long.parseLong(matcher.group(1));
-
-                        long seconds =
-                                Long.parseLong(matcher.group(2));
-
-                        String fraction = matcher.group(3);
-                        long millis = 0L;
-
-                        if (fraction != null) {
-                            if (fraction.length() == 1) {
-                                millis =
-                                        Long.parseLong(fraction) * 100L;
-
-                            } else if (fraction.length() == 2) {
-                                millis =
-                                        Long.parseLong(fraction) * 10L;
-
-                            } else {
-                                millis = Long.parseLong(fraction);
+                    input = new FilterInputStream(
+                            connection.getInputStream()
+                    ) {
+                        @Override
+                        public void close() throws IOException {
+                            try {
+                                super.close();
+                            } finally {
+                                safeConnection.disconnect();
                             }
                         }
+                    };
 
-                        timestamps.add(
-                                minutes * 60000L
-                                        + seconds * 1000L
-                                        + millis
-                        );
-                    }
+                } else {
+                    input = getContentResolver().openInputStream(uri);
+                }
 
-                    String lyricText = matcher.replaceAll("").trim();
+                if (input == null) {
+                    throw new IOException(
+                            "The linked LRC file could not be opened."
+                    );
+                }
 
-                    if (lyricText.isEmpty()
-                            || timestamps.isEmpty()) {
-                        continue;
-                    }
+                try (
+                        InputStream safeInput = input;
+                        BufferedReader reader = new BufferedReader(
+                                new InputStreamReader(
+                                        safeInput,
+                                        StandardCharsets.UTF_8
+                                )
+                        )
+                ) {
+                    String line;
 
-                    for (Long timestamp : timestamps) {
-                        lrcLines.add(
-                                new LrcLine(timestamp, lyricText)
-                        );
+                    while ((line = reader.readLine()) != null) {
+                        if (!line.isEmpty()
+                                && line.charAt(0) == '\uFEFF') {
+                            line = line.substring(1);
+                        }
+
+                        Matcher matcher =
+                                timestampPattern.matcher(line);
+
+                        ArrayList<Long> timestamps = new ArrayList<>();
+
+                        while (matcher.find()) {
+                            long minutes =
+                                    Long.parseLong(matcher.group(1));
+
+                            long seconds =
+                                    Long.parseLong(matcher.group(2));
+
+                            String fraction = matcher.group(3);
+                            long millis = 0L;
+
+                            if (fraction != null) {
+                                if (fraction.length() == 1) {
+                                    millis =
+                                            Long.parseLong(fraction) * 100L;
+
+                                } else if (fraction.length() == 2) {
+                                    millis =
+                                            Long.parseLong(fraction) * 10L;
+
+                                } else {
+                                    millis = Long.parseLong(fraction);
+                                }
+                            }
+
+                            timestamps.add(
+                                    minutes * 60000L
+                                            + seconds * 1000L
+                                            + millis
+                            );
+                        }
+
+                        String lyricText = matcher.replaceAll("").trim();
+
+                        if (lyricText.isEmpty()
+                                || timestamps.isEmpty()) {
+                            continue;
+                        }
+
+                        for (Long timestamp : timestamps) {
+                            parsedLines.add(
+                                    new LrcLine(timestamp, lyricText)
+                            );
+                        }
                     }
                 }
-            }
 
-            Collections.sort(
-                    lrcLines,
-                    Comparator.comparingLong(a -> a.timeMs)
-            );
-
-            if (lrcLines.isEmpty()) {
-                showLrcUnavailable(
-                        "The linked LRC file contains no timed lyrics."
+                Collections.sort(
+                        parsedLines,
+                        Comparator.comparingLong(a -> a.timeMs)
                 );
 
-            } else {
+                if (parsedLines.isEmpty()) {
+                    failure =
+                            "The linked LRC file contains no timed lyrics.";
+                }
+
+            } catch (Throwable error) {
+                android.util.Log.e(
+                        "Stage4TVPlayer",
+                        "Could not read linked LRC lyrics from " + source,
+                        error
+                );
+
+                failure =
+                        "Could not read the linked LRC lyrics file: "
+                                + errorText(error);
+            }
+
+            final String finalFailure = failure;
+
+            handler.post(() -> {
+                if (released) return;
+
+                lrcLines.clear();
+                lrcLines.addAll(parsedLines);
+                lastLrcLine = Integer.MIN_VALUE;
+
+                if (lrcLines.isEmpty()) {
+                    showLrcUnavailable(
+                            finalFailure == null
+                                    ? "No timed lyrics were found in the LRC file."
+                                    : finalFailure
+                    );
+                    return;
+                }
+
                 lyricsLabel.setText("Lyrics ready...");
 
                 statusLabel.setText(
@@ -1062,20 +1157,18 @@ public class Stage4TvPlayerActivity extends Activity {
                                 ? "MIDI / KAR PLAYING - LRC LYRICS"
                                 : "AUDIO / VIDEO WITH TIMED LYRICS"
                 );
-            }
 
-        } catch (Throwable error) {
-            android.util.Log.e(
-                    "Stage4TVPlayer",
-                    "Could not read linked LRC lyrics.",
-                    error
-            );
+                if (midiMode && midiReady) {
+                    updateMidiDisplay();
 
-            showLrcUnavailable(
-                    "Could not read the linked LRC lyrics file: "
-                            + errorText(error)
-            );
-        }
+                } else if (!midiMode && mediaPlayer != null) {
+                    updateMediaDisplay();
+                }
+            });
+        }, "Donut4U-LRC-Loader");
+
+        loader.setDaemon(true);
+        loader.start();
     }
 
     private void showLrcUnavailable(String message) {
