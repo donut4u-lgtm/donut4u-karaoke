@@ -76,6 +76,17 @@ public class Stage4TvActivity extends Activity {
     private Button importButton;
     private SongAdapter adapter;
 
+    // Complete songbook, separate from the filtered TV list.
+    private final ArrayList<TvSong> allSongs = new ArrayList<>();
+
+    private TvSessionController tvSessionController;
+    private TvSessionController.TvCommandHandler tvCommandHandler;
+
+    private boolean phoneControlled;
+    private boolean activityDestroyed;
+
+    private String phoneSearchQuery = "";
+
     private int nextNumber = 10000;
     private int totalSavedEntries;
     private int stage3Entries;
@@ -121,8 +132,15 @@ public class Stage4TvActivity extends Activity {
                 MODE_PRIVATE
         );
 
+        phoneControlled = getIntent() != null
+                && getIntent().getBooleanExtra(
+                        TvStageMenuActivity.EXTRA_TV_PHONE_CONTROLLED,
+                        false
+                );
+
         loadSongs();
         buildScreen();
+        registerPhoneControl();
     }
 
     private int dp(float value) {
@@ -149,6 +167,11 @@ public class Stage4TvActivity extends Activity {
                 stage3Preferences.getString(SONGS_KEY, "[]"),
                 true
         );
+
+        allSongs.clear();
+        allSongs.addAll(songs);
+
+        applyPhoneSearchFilter(phoneSearchQuery);
     }
 
     private void loadSongbookArray(String json, boolean fromStage3) {
@@ -549,13 +572,352 @@ public class Stage4TvActivity extends Activity {
     private void updateCount() {
         if (countLabel == null) return;
 
-        countLabel.setText(
-                "AVAILABLE SONGS: " + songs.size()
-                        + "   •   STAGE 4 FILES: "
-                        + totalSavedEntries
-                        + "   •   STAGE 3 ENTRIES: "
-                        + stage3Entries
-        );
+        String text = "AVAILABLE SONGS: " + songs.size()
+                + "   •   STAGE 4 FILES: " + totalSavedEntries
+                + "   •   STAGE 3 ENTRIES: " + stage3Entries;
+
+        if (phoneControlled && !phoneSearchQuery.isEmpty()) {
+            text += "   •   PHONE SEARCH: " + phoneSearchQuery;
+        }
+
+        countLabel.setText(text);
+    }
+
+    /*
+     * PHONE SEARCH
+     *
+     * The full songbook remains in allSongs.
+     * The TV ListView displays only the filtered songs list.
+     */
+
+    private void applyPhoneSearchFilter(String query) {
+        phoneSearchQuery = query == null ? "" : query.trim();
+
+        String needle = phoneSearchQuery.toLowerCase(Locale.ROOT);
+
+        songs.clear();
+
+        for (TvSong song : allSongs) {
+            if (song == null) continue;
+
+            if (needle.isEmpty()
+                    || song.title.toLowerCase(Locale.ROOT).contains(needle)
+                    || song.number.toLowerCase(Locale.ROOT).contains(needle)
+                    || song.type.toLowerCase(Locale.ROOT).contains(needle)) {
+                songs.add(song);
+            }
+        }
+
+        if (emptyLabel != null) {
+            if (!needle.isEmpty() && songs.isEmpty()) {
+                emptyLabel.setText(
+                        "NO MATCHING SONGS FOR: " + phoneSearchQuery
+                                + "\n\nTry another title or song number from your phone."
+                );
+            } else {
+                emptyLabel.setText(
+                        "NO PLAYABLE SONG FILES FOUND.\n\n"
+                                + "Import MIDI, KAR, audio or video files "
+                                + "from this TV."
+                );
+            }
+        }
+
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
+
+        updateCount();
+
+        if (songList != null && !songs.isEmpty()) {
+            songList.setSelection(0);
+        }
+    }
+
+    private void registerPhoneControl() {
+        if (!phoneControlled || activityDestroyed) return;
+
+        if (tvSessionController == null) {
+            tvSessionController = TvSessionController.getInstance(this);
+        }
+
+        if (tvCommandHandler == null) {
+            tvCommandHandler = new TvSessionController.TvCommandHandler() {
+
+                @Override
+                public void onPhoneSearchRequested(String songTitle) {
+                    if (activityDestroyed) return;
+
+                    runOnUiThread(() -> {
+                        if (!activityDestroyed) {
+                            applyPhoneSearchFilter(songTitle);
+                        }
+                    });
+                }
+
+                @Override
+                public void onPhoneTextInput(
+                        String target,
+                        String text,
+                        String action
+                ) {
+                    if (activityDestroyed) return;
+
+                    String safeTarget = target == null
+                            ? ""
+                            : target.toLowerCase(Locale.ROOT);
+
+                    if (safeTarget.isEmpty()
+                            || safeTarget.contains("search")
+                            || safeTarget.contains("song")) {
+
+                        runOnUiThread(() -> {
+                            if (!activityDestroyed) {
+                                applyPhoneSearchFilter(text);
+                            }
+                        });
+                    }
+                }
+
+                @Override
+                public void onPhoneStateReceived(
+                        JSONObject state,
+                        long sequence
+                ) {
+                    if (activityDestroyed || state == null) return;
+
+                    int requestedStage = state.optInt("stage", 0);
+
+                    if (requestedStage >= 1 && requestedStage <= 3) {
+                        runOnUiThread(() -> {
+                            if (!activityDestroyed && !isFinishing()) {
+                                finish();
+                            }
+                        });
+                    }
+                }
+
+                @Override
+                public JSONObject onPhoneRemoteRequest(JSONObject request) {
+                    if (activityDestroyed || request == null) return null;
+
+                    String type = request.optString("type", "")
+                            .trim()
+                            .toLowerCase(Locale.ROOT);
+
+                    if ("get_results".equals(type)) {
+                        String query = request.optString(
+                                "query",
+                                request.optString("search", phoneSearchQuery)
+                        );
+
+                        runOnUiThread(() -> {
+                            if (!activityDestroyed) {
+                                applyPhoneSearchFilter(query);
+                            }
+                        });
+
+                        return createPhoneSearchResults(query);
+                    }
+
+                    if ("select_song".equals(type)) {
+                        return handlePhoneSongSelection(request);
+                    }
+
+                    return null;
+                }
+            };
+        }
+
+        tvSessionController.registerStageHandler(tvCommandHandler);
+        tvSessionController.setActiveStage(4);
+    }
+
+    private JSONObject createPhoneSearchResults(String query) {
+        JSONObject response = new JSONObject();
+        JSONArray resultSongs = new JSONArray();
+
+        String needle = query == null
+                ? ""
+                : query.trim().toLowerCase(Locale.ROOT);
+
+        try {
+            int limit = 100;
+            int matched = 0;
+
+            for (TvSong song : allSongs) {
+                if (song == null) continue;
+
+                boolean matches = needle.isEmpty()
+                        || song.title.toLowerCase(Locale.ROOT).contains(needle)
+                        || song.number.toLowerCase(Locale.ROOT).contains(needle)
+                        || song.type.toLowerCase(Locale.ROOT).contains(needle);
+
+                if (!matches) continue;
+
+                matched++;
+
+                if (resultSongs.length() >= limit) {
+                    continue;
+                }
+
+                JSONObject item = new JSONObject();
+                item.put("number", song.number);
+                item.put("title", song.title);
+                item.put("type", song.type);
+                item.put("uri", song.uri);
+
+                JSONObject nestedSong = new JSONObject();
+                nestedSong.put("number", song.number);
+                nestedSong.put("title", song.title);
+                nestedSong.put("type", song.type);
+                nestedSong.put("uri", song.uri);
+
+                item.put("song", nestedSong);
+                resultSongs.put(item);
+            }
+
+            response.put("songs", resultSongs);
+            response.put("count", matched);
+            response.put("returned", resultSongs.length());
+            response.put("limit", limit);
+            response.put("query", query == null ? "" : query.trim());
+
+        } catch (Exception e) {
+            android.util.Log.e(
+                    "Stage4TV",
+                    "Could not create phone search results.",
+                    e
+            );
+        }
+
+        return response;
+    }
+
+    private JSONObject handlePhoneSongSelection(JSONObject request) {
+        JSONObject response = new JSONObject();
+
+        try {
+            JSONObject nested = request.optJSONObject("song");
+
+            String number = request.optString("number", "").trim();
+            String title = request.optString("title", "").trim();
+            String uri = request.optString("uri", "").trim();
+
+            if (nested != null) {
+                if (number.isEmpty()) {
+                    number = nested.optString("number", "").trim();
+                }
+
+                if (title.isEmpty()) {
+                    title = nested.optString("title", "").trim();
+                }
+
+                if (uri.isEmpty()) {
+                    uri = nested.optString("uri", "").trim();
+                }
+            }
+
+            TvSong selected = null;
+
+            // Prefer the exact media URI.
+            if (!uri.isEmpty()) {
+                for (TvSong song : allSongs) {
+                    if (uri.equals(song.uri)) {
+                        selected = song;
+                        break;
+                    }
+                }
+            }
+
+            // Otherwise match the song number and, when supplied, title.
+            if (selected == null && !number.isEmpty()) {
+                for (TvSong song : allSongs) {
+                    if (number.equals(song.number)
+                            && (title.isEmpty()
+                            || title.equalsIgnoreCase(song.title))) {
+                        selected = song;
+                        break;
+                    }
+                }
+            }
+
+            // Title-only selection is accepted only when it is unambiguous.
+            if (selected == null && !title.isEmpty()) {
+                TvSong titleMatch = null;
+                boolean ambiguous = false;
+
+                for (TvSong song : allSongs) {
+                    if (title.equalsIgnoreCase(song.title)) {
+                        if (titleMatch != null) {
+                            ambiguous = true;
+                            break;
+                        }
+
+                        titleMatch = song;
+                    }
+                }
+
+                if (!ambiguous) {
+                    selected = titleMatch;
+                }
+            }
+
+            if (selected == null) {
+                response.put("selected", false);
+                response.put(
+                        "message",
+                        "Song not found in the Stage 4 TV songbook. Refresh the phone search."
+                );
+                return response;
+            }
+
+            final TvSong songToPlay = selected;
+
+            runOnUiThread(() -> {
+                if (!activityDestroyed && !isFinishing()) {
+                    playSong(songToPlay);
+                }
+            });
+
+            response.put("selected", true);
+            response.put("number", selected.number);
+            response.put("title", selected.title);
+            response.put(
+                    "message",
+                    "Song selected. Opening Stage 4 player on TV."
+            );
+
+        } catch (Exception e) {
+            android.util.Log.e(
+                    "Stage4TV",
+                    "Could not handle phone song selection.",
+                    e
+            );
+
+            try {
+                response.put("selected", false);
+                response.put(
+                        "message",
+                        "Could not open the selected TV song."
+                );
+            } catch (Exception ignored) {
+            }
+        }
+
+        return response;
+    }
+
+    @Override
+    protected void onDestroy() {
+        activityDestroyed = true;
+
+        if (tvSessionController != null && tvCommandHandler != null) {
+            tvSessionController.unregisterStageHandler(tvCommandHandler);
+        }
+
+        // Do not stop the shared TV session or clear the monitor observer.
+        super.onDestroy();
     }
 
     private void chooseSongsFromTv() {
