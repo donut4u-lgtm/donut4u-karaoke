@@ -76,11 +76,15 @@ jobs:
 
           python3 <<'PY'
           from pathlib import Path
+          import re
 
-          path = Path("settings.gradle.kts")
-          source = path.read_text()
+          mirror = 'https://maven-central.storage-download.googleapis.com/maven2'
 
-          old = """pluginManagement {
+          # Add the mirror to plugin-management repositories.
+          settings_path = Path("settings.gradle.kts")
+          settings = settings_path.read_text()
+
+          plugin_block = """pluginManagement {
               repositories {
                   google()
                   mavenCentral()
@@ -88,24 +92,63 @@ jobs:
               }
           }"""
 
-          new = """pluginManagement {
-              repositories {
-                  maven {
-                      url = uri("https://maven-central.storage-download.googleapis.com/maven2")
-                  }
+          plugin_replacement = f"""pluginManagement {{
+              repositories {{
+                  maven {{
+                      url = uri("{mirror}")
+                  }}
                   google()
                   mavenCentral()
                   gradlePluginPortal()
-              }
-          }"""
+              }}
+          }}"""
 
-          if "maven-central.storage-download.googleapis.com/maven2" not in source:
-              if source.count(old) != 1:
-                  raise SystemExit("FAIL: Cannot safely locate pluginManagement repositories.")
-              source = source.replace(old, new, 1)
-              path.write_text(source)
+          if mirror not in settings:
+              if settings.count(plugin_block) != 1:
+                  raise SystemExit(
+                      "FAIL: Cannot safely locate pluginManagement repositories."
+                  )
+              settings = settings.replace(
+                  plugin_block, plugin_replacement, 1
+              )
+              settings_path.write_text(settings)
 
-          print("PASS: Maven Central repository configuration checked.")
+          # Add the mirror to project dependency repositories.
+          # This is the repository configuration needed by Kotlin stdlib.
+          build_path = Path("build.gradle.kts")
+          build = build_path.read_text()
+
+          if mirror not in build:
+              pattern = r'(allprojects\s*\{\s*repositories\s*\{)'
+              matches = list(re.finditer(pattern, build))
+
+              if len(matches) != 1:
+                  raise SystemExit(
+                      "FAIL: Cannot safely locate root allprojects repositories."
+                  )
+
+              insertion = (
+                  matches[0].group(1)
+                  + '\n        maven { url = uri("' + mirror + '") }'
+              )
+
+              build = (
+                  build[:matches[0].start()]
+                  + insertion
+                  + build[matches[0].end():]
+              )
+              build_path.write_text(build)
+
+          # Verify both repository configurations contain the mirror.
+          settings_check = settings_path.read_text()
+          build_check = build_path.read_text()
+
+          if mirror not in settings_check:
+              raise SystemExit("FAIL: Plugin repository mirror missing.")
+          if mirror not in build_check:
+              raise SystemExit("FAIL: Project dependency mirror missing.")
+
+          print("PASS: Maven Central mirror configured for plugins and dependencies.")
           PY
 
       - name: Apply Stage 3 MIDI gain 1.0
