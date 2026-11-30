@@ -3,6 +3,8 @@ package com.donut4u.karaoke;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -17,14 +19,24 @@ import java.util.List;
 
 public class Stage3QueueActivity extends Activity {
 
+    private static final String EXTRA_TV_MODE =
+            "com.donut4u.karaoke.EXTRA_TV_MODE";
+
     private LinearLayout queueList;
     private TextView nowPlayingLabel;
     private TextView countLabel;
 
+    private boolean tvMode;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        tvMode = getIntent().getBooleanExtra(
+                EXTRA_TV_MODE, false);
+
         Stage3SongQueue.initialize(this);
+
         buildScreen();
         refreshQueue();
     }
@@ -46,6 +58,7 @@ public class Stage3QueueActivity extends Activity {
         heading.setTextSize(24);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setGravity(Gravity.CENTER);
+
         root.addView(heading,
                 new LinearLayout.LayoutParams(-1, dp(42)));
 
@@ -116,8 +129,7 @@ public class Stage3QueueActivity extends Activity {
         button.setTextSize(14);
         button.setAllCaps(false);
         button.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(
-                        Color.rgb(20, 125, 65)));
+                ColorStateList.valueOf(Color.rgb(20, 125, 65)));
         return button;
     }
 
@@ -142,8 +154,8 @@ public class Stage3QueueActivity extends Activity {
             nowPlayingLabel.setText("No song selected");
         } else {
             nowPlayingLabel.setText(
-                    current.number + " • " + current.title +
-                    "\nType: " + current.type);
+                    current.number + " • " + current.title
+                            + "\nType: " + current.type);
         }
 
         List<Stage3SongQueue.QueuedSong> songs =
@@ -154,8 +166,8 @@ public class Stage3QueueActivity extends Activity {
         if (songs.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(
-                    "Your queue is empty.\n\n" +
-                    "Go back to the songbook and add songs.");
+                    "Your queue is empty.\n\n"
+                            + "Go back to the songbook and add songs.");
             empty.setTextColor(Color.LTGRAY);
             empty.setTextSize(15);
             empty.setGravity(Gravity.CENTER);
@@ -198,7 +210,8 @@ public class Stage3QueueActivity extends Activity {
 
             Button playButton = makeButton("PLAY");
             playButton.setTextSize(11);
-            playButton.setOnClickListener(v -> playSelectedSong(position));
+            playButton.setOnClickListener(
+                    v -> playSelectedSong(position));
 
             Button upButton = makeButton("UP");
             upButton.setTextSize(11);
@@ -221,6 +234,7 @@ public class Stage3QueueActivity extends Activity {
             removeButton.setOnClickListener(v -> {
                 Stage3SongQueue.removeAt(position);
                 refreshQueue();
+
                 Toast.makeText(this,
                         "Removed from queue.",
                         Toast.LENGTH_SHORT).show();
@@ -280,9 +294,13 @@ public class Stage3QueueActivity extends Activity {
     }
 
     private void openPlayer() {
-        startActivity(new android.content.Intent(
+        Intent intent = new Intent(
                 Stage3QueueActivity.this,
-                Stage3PlayerActivity.class));
+                Stage3PlayerActivity.class);
+
+        intent.putExtra(EXTRA_TV_MODE, tvMode);
+
+        startActivity(intent);
     }
 
     private void confirmClearQueue() {
@@ -294,6 +312,7 @@ public class Stage3QueueActivity extends Activity {
                 .setPositiveButton("CLEAR", (dialog, which) -> {
                     Stage3SongQueue.stopAndClear();
                     refreshQueue();
+
                     Toast.makeText(this,
                             "Queue cleared.",
                             Toast.LENGTH_SHORT).show();
