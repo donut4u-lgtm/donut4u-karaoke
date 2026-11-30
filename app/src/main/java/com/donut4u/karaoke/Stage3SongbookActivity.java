@@ -1,3 +1,4 @@
+
 package com.donut4u.karaoke;
 
 import android.app.Activity;
@@ -56,7 +57,6 @@ public class Stage3SongbookActivity extends Activity {
     private SharedPreferences preferences;
     private int nextNumber = 10000;
 
-    // TV session connection.
     private boolean tvMode = false;
     private boolean activityDestroyed = false;
 
@@ -1468,8 +1468,6 @@ public class Stage3SongbookActivity extends Activity {
         }
     }
 
-    // Deletes only the songbook entry.
-    // It never deletes the underlying media file or SoundFont.
     private void confirmDeleteFromList(Song song) {
         if (song == null) {
             return;
@@ -1676,6 +1674,95 @@ public class Stage3SongbookActivity extends Activity {
     }
 
     // ------------------------------------------------
+    // TV LRC MATCHING
+    // ------------------------------------------------
+
+    private String normalizeLyricsName(String value) {
+        if (value == null) {
+            return "";
+        }
+
+        String name = value.trim().toLowerCase(Locale.ROOT);
+
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            name = name.substring(0, dot);
+        }
+
+        name = name.replaceAll(
+                "^[\\s\\-_]*\\d{1,8}[\\s\\-_.)]+",
+                "");
+
+        name = name.replaceAll("[^a-z0-9]+", "");
+
+        return name;
+    }
+
+    private String findMatchingLyricsUri(Song mediaSong) {
+        if (mediaSong == null) {
+            return "";
+        }
+
+        String wanted = normalizeLyricsName(mediaSong.title);
+
+        if (wanted.isEmpty()) {
+            return "";
+        }
+
+        String exactMatch = "";
+        String partialMatch = "";
+        int partialMatches = 0;
+
+        for (Song candidate : songs) {
+            if (candidate == null
+                    || candidate.uri == null
+                    || candidate.uri.trim().isEmpty()) {
+                continue;
+            }
+
+            boolean lyricsType =
+                    "LYRICS".equalsIgnoreCase(candidate.type)
+                            || candidate.title.toLowerCase(Locale.ROOT)
+                            .endsWith(".lrc");
+
+            if (!lyricsType) {
+                continue;
+            }
+
+            String candidateName =
+                    normalizeLyricsName(candidate.title);
+
+            if (candidateName.isEmpty()) {
+                continue;
+            }
+
+            if (wanted.equals(candidateName)) {
+                exactMatch = candidate.uri;
+                break;
+            }
+
+            if (candidateName.length() >= 5
+                    && wanted.length() >= 5
+                    && (wanted.contains(candidateName)
+                    || candidateName.contains(wanted))) {
+                partialMatch = candidate.uri;
+                partialMatches++;
+            }
+        }
+
+        if (!exactMatch.isEmpty()) {
+            return exactMatch;
+        }
+
+        // Use a partial match only when it is unique.
+        if (partialMatches == 1) {
+            return partialMatch;
+        }
+
+        return "";
+    }
+
+    // ------------------------------------------------
     // STAGE 3 PLAYBACK LAUNCH
     // ------------------------------------------------
 
@@ -1689,6 +1776,45 @@ public class Stage3SongbookActivity extends Activity {
         }
 
         try {
+            Uri selectedUri = Uri.parse(song.uri);
+
+            /*
+             * TV-only playback uses the dedicated TV player.
+             * This keeps the TV playback Activity separate from the
+             * phone Stage 3 player and returns to this Songbook when
+             * the TV player is closed.
+             *
+             * SongHub MIDI keeps its existing Stage 3 route because
+             * that route performs the indexed-blob extraction.
+             */
+            if (tvMode
+                    && !"songhub-midi".equalsIgnoreCase(
+                    selectedUri.getScheme())) {
+
+                Intent tvIntent = new Intent(
+                        Stage3SongbookActivity.this,
+                        Stage4TvPlayerActivity.class);
+
+                tvIntent.putExtra(
+                        "stage4_song_title",
+                        song.title);
+
+                tvIntent.putExtra(
+                        "stage4_song_uri",
+                        song.uri);
+
+                tvIntent.putExtra(
+                        "stage4_song_type",
+                        song.type);
+
+                tvIntent.putExtra(
+                        "stage4_song_lrc_uri",
+                        findMatchingLyricsUri(song));
+
+                startActivity(tvIntent);
+                return;
+            }
+
             Stage3SongQueue.initialize(this);
 
             Stage3SongQueue.setNowPlaying(
@@ -1702,7 +1828,6 @@ public class Stage3SongbookActivity extends Activity {
                     Stage3SongbookActivity.this,
                     Stage3PlayerActivity.class);
 
-            // Preserve TV mode when launching the player.
             intent.putExtra(EXTRA_TV_MODE, tvMode);
 
             startActivity(intent);
@@ -1720,8 +1845,6 @@ public class Stage3SongbookActivity extends Activity {
                             ? "Please check the selected song."
                             : e.getMessage()),
                     Toast.LENGTH_LONG).show();
-
-            // Do not rethrow. A launch error must not crash the app.
         }
     }
 
