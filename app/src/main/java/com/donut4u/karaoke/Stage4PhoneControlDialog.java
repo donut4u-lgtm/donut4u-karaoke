@@ -1,3 +1,4 @@
+
 package com.donut4u.karaoke;
 
 import android.app.Activity;
@@ -391,9 +392,12 @@ public final class Stage4PhoneControlDialog {
             title = "Untitled song";
         }
 
+        // Keep the value immutable for use inside click callbacks.
+        final String selectedTitle = title;
+
         String label = number.isEmpty()
-                ? title
-                : number + "  •  " + title;
+                ? selectedTitle
+                : number + "  •  " + selectedTitle;
 
         if (!type.isEmpty()) {
             label += "\n" + type;
@@ -438,7 +442,7 @@ public final class Stage4PhoneControlDialog {
 
             try {
                 selectedSong.put("number", number);
-                selectedSong.put("title", title);
+                selectedSong.put("title", selectedTitle);
                 selectedSong.put("type", type);
                 selectedSong.put(
                         "uri",
@@ -477,7 +481,7 @@ public final class Stage4PhoneControlDialog {
                             if (selected) {
                                 Toast.makeText(
                                         activity,
-                                        "Playing on Donut4U TV: " + title,
+                                        "Playing on Donut4U TV: " + selectedTitle,
                                         Toast.LENGTH_LONG
                                 ).show();
                             }
