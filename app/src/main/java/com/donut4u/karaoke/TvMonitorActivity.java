@@ -1,3 +1,4 @@
+
 package com.donut4u.karaoke;
 
 import android.app.Activity;
@@ -1826,7 +1827,7 @@ public class TvMonitorActivity extends Activity
         destroyed = true;
 
         if (sessionController != null) {
-            sessionController.setObserver(null);
+            sessionController.clearObserver(this);
         }
 
         lyricHandler.removeCallbacks(tvLyricUpdater);
