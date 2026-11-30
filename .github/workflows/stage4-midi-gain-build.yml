@@ -78,9 +78,9 @@ jobs:
           from pathlib import Path
           import re
 
-          mirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+          mirror = "https://maven-central.storage-download.googleapis.com/maven2"
 
-          # Add the mirror to plugin-management repositories.
+          # Add mirror to plugin-management repositories.
           settings_path = Path("settings.gradle.kts")
           settings = settings_path.read_text()
 
@@ -108,47 +108,60 @@ jobs:
                   raise SystemExit(
                       "FAIL: Cannot safely locate pluginManagement repositories."
                   )
+
               settings = settings.replace(
-                  plugin_block, plugin_replacement, 1
+                  plugin_block,
+                  plugin_replacement,
+                  1
               )
               settings_path.write_text(settings)
 
-          # Add the mirror to project dependency repositories.
-          # This is the repository configuration needed by Kotlin stdlib.
+          # Add mirror to the actual allprojects repositories block.
+          # The pinned FluidSynth source has project metadata between
+          # allprojects { and repositories {, so match the real block.
           build_path = Path("build.gradle.kts")
           build = build_path.read_text()
 
-          if mirror not in build:
-              pattern = r'(allprojects\s*\{\s*repositories\s*\{)'
-              matches = list(re.finditer(pattern, build))
+          repositories_pattern = re.compile(
+              r"(?m)^    repositories \{\n"
+              r"        google\(\)\n"
+              r"        mavenCentral\(\)\n"
+              r"    \}"
+          )
 
-              if len(matches) != 1:
+          replacement = f"""    repositories {{
+                  maven {{
+                      url = uri("{mirror}")
+                  }}
+                  google()
+                  mavenCentral()
+              }}"""
+
+          if mirror not in build:
+              build, count = repositories_pattern.subn(
+                  replacement,
+                  build,
+                  count=1
+              )
+
+              if count != 1:
                   raise SystemExit(
-                      "FAIL: Cannot safely locate root allprojects repositories."
+                      "FAIL: Actual allprojects repositories block not found."
                   )
 
-              insertion = (
-                  matches[0].group(1)
-                  + '\n        maven { url = uri("' + mirror + '") }'
-              )
-
-              build = (
-                  build[:matches[0].start()]
-                  + insertion
-                  + build[matches[0].end():]
-              )
               build_path.write_text(build)
 
-          # Verify both repository configurations contain the mirror.
+          # Verify both repository configurations.
           settings_check = settings_path.read_text()
           build_check = build_path.read_text()
 
           if mirror not in settings_check:
               raise SystemExit("FAIL: Plugin repository mirror missing.")
+
           if mirror not in build_check:
               raise SystemExit("FAIL: Project dependency mirror missing.")
 
-          print("PASS: Maven Central mirror configured for plugins and dependencies.")
+          print("PASS: Plugin and project dependency mirrors configured.")
           PY
 
       - name: Apply Stage 3 MIDI gain 1.0
