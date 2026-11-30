@@ -175,17 +175,27 @@ public class Stage3SongbookActivity extends Activity {
             addTvPhoneKeyboardPanel(root);
         } else {
             Button phoneKeyboardButton =
-                    makeButton("USE PHONE AS KEYBOARD");
+                    makeButton("PAIR / CONTROL TV");
 
             phoneKeyboardButton.setOnClickListener(v -> {
                 try {
-                    startActivity(new Intent(
-                            Stage3SongbookActivity.this,
-                            PhoneRemoteActivity.class));
+                    if (PhoneTvConnectionManager.getInstance().isConnected()) {
+                        Stage4PhoneControlDialog.show(
+                                Stage3SongbookActivity.this);
+                    } else {
+                        startActivity(new Intent(
+                                Stage3SongbookActivity.this,
+                                PhoneRemoteActivity.class));
+                    }
                 } catch (Exception e) {
+                    android.util.Log.e(
+                            "Stage3Songbook",
+                            "Could not open TV controls.",
+                            e);
+
                     Toast.makeText(
                             Stage3SongbookActivity.this,
-                            "Could not open phone keyboard.",
+                            "Could not open TV controls.",
                             Toast.LENGTH_LONG).show();
                 }
             });
