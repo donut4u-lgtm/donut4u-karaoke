@@ -1910,7 +1910,8 @@ public class Stage3SongbookActivity extends Activity {
                 Stage4TvPlayerActivity.class);
         intent.putExtra("stage4_song_title", song.title);
         intent.putExtra("stage4_song_uri", playableUri);
-        intent.putExtra("stage4_song_type", "MIDI/KAR");
+        intent.putExtra("stage4_song_type",
+                song.type == null ? "AUDIO" : song.type);
         intent.putExtra("stage4_song_lrc_uri", lrcUri == null ? "" : lrcUri);
         startActivity(intent);
     }
