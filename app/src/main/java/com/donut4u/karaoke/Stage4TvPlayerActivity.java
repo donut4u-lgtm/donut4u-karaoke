@@ -65,6 +65,7 @@ public class Stage4TvPlayerActivity extends Activity {
     private ExoPlayer mediaPlayer;
     private Stage3MidiEngine midiEngine;
     private Stage3MidiLyrics midiLyrics = Stage3MidiLyrics.empty();
+    private File stagedMediaFile;
 
     private TextureView videoTexture;
     private ScrollView lyricsScroll;
@@ -647,6 +648,125 @@ public class Stage4TvPlayerActivity extends Activity {
     }
 
     private void startMediaSong() {
+        final Uri sourceUri;
+        try {
+            sourceUri = Uri.parse(songUri);
+        } catch (Exception error) {
+            showError("Invalid media file location: " + errorText(error));
+            return;
+        }
+
+        String scheme = sourceUri.getScheme();
+        if ("content".equalsIgnoreCase(scheme)) {
+            statusLabel.setText("Preparing imported media for TV playback...");
+
+            Thread copier = new Thread(() -> {
+                File copied = null;
+                try {
+                    copied = copyContentMediaToCache(sourceUri);
+                    final File readyFile = copied;
+
+                    runOnUiThread(() -> {
+                        if (released || isFinishing() || isDestroyed()) {
+                            readyFile.delete();
+                            return;
+                        }
+                        stagedMediaFile = readyFile;
+                        startMediaPlayer(Uri.fromFile(readyFile));
+                    });
+                } catch (Exception error) {
+                    if (copied != null) {
+                        copied.delete();
+                    }
+                    android.util.Log.e(
+                            "Stage4TVPlayer",
+                            "Could not stage imported media before playback.",
+                            error
+                    );
+                    runOnUiThread(() -> {
+                        if (!released && !isFinishing() && !isDestroyed()) {
+                            showError(
+                                    "Could not prepare the imported karaoke file: "
+                                            + errorText(error)
+                            );
+                        }
+                    });
+                }
+            }, "Stage4-TV-Media-Copy");
+            copier.setDaemon(true);
+            copier.start();
+            return;
+        }
+
+        startMediaPlayer(sourceUri);
+    }
+
+    private File copyContentMediaToCache(Uri sourceUri)
+            throws java.io.IOException {
+        File directory = new File(getCacheDir(), "stage4_tv_media");
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new java.io.IOException(
+                    "Cannot create temporary TV media storage.");
+        }
+
+        String extension = getMediaExtension(songUri, songTitle);
+        if (extension.isEmpty()) {
+            extension = isVideoSong() ? "mp4" : "media";
+        }
+
+        String safeTitle = songTitle == null
+                ? "song"
+                : songTitle.replaceAll("[^A-Za-z0-9_-]", "_");
+        if (safeTitle.isEmpty()) {
+            safeTitle = "song";
+        }
+
+        String uniqueName = safeTitle + "_" + System.currentTimeMillis()
+                + "." + extension;
+        File destination = new File(directory, uniqueName);
+        File temporary = new File(directory, uniqueName + ".tmp");
+
+        try (InputStream input = getContentResolver().openInputStream(sourceUri)) {
+            if (input == null) {
+                throw new java.io.IOException(
+                        "Android could not open the selected media file.");
+            }
+
+            try (java.io.FileOutputStream output =
+                         new java.io.FileOutputStream(temporary)) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, read);
+                }
+                output.flush();
+                output.getFD().sync();
+            }
+        } catch (Exception error) {
+            temporary.delete();
+            if (error instanceof java.io.IOException) {
+                throw (java.io.IOException) error;
+            }
+            throw new java.io.IOException(
+                    "Could not copy the selected media file.", error);
+        }
+
+        if (!temporary.isFile() || temporary.length() == 0L) {
+            temporary.delete();
+            throw new java.io.IOException(
+                    "The selected media file is empty.");
+        }
+
+        if (!temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new java.io.IOException(
+                    "Could not save the temporary TV media file.");
+        }
+
+        return destination;
+    }
+
+    private void startMediaPlayer(Uri playbackUri) {
         try {
             statusLabel.setText("Loading audio / video...");
 
@@ -658,17 +778,14 @@ public class Stage4TvPlayerActivity extends Activity {
             }
 
             mediaPlayer.addListener(new Player.Listener() {
-
                 @Override
                 public void onPlaybackStateChanged(int playbackState) {
                     if (released) return;
 
                     if (playbackState == Player.STATE_READY) {
                         statusLabel.setText("PLAYING");
-
                     } else if (playbackState == Player.STATE_ENDED) {
                         statusLabel.setText("SONG FINISHED");
-
                     } else if (playbackState == Player.STATE_BUFFERING) {
                         statusLabel.setText("BUFFERING...");
                     }
@@ -677,7 +794,6 @@ public class Stage4TvPlayerActivity extends Activity {
                 @Override
                 public void onIsPlayingChanged(boolean isPlaying) {
                     if (released) return;
-
                     if (isPlaying) {
                         statusLabel.setText("PLAYING");
                     }
@@ -686,16 +802,37 @@ public class Stage4TvPlayerActivity extends Activity {
                 @Override
                 public void onPlayerError(
                         androidx.media3.common.PlaybackException error) {
-                    showError(
-                            "Media playback error: " + error.getMessage()
+                    android.util.Log.e(
+                            "Stage4TVPlayer",
+                            "Media3 playback failed. Code="
+                                    + error.errorCodeName
+                                    + ", message=" + error.getMessage(),
+                            error
                     );
+
+                    String message = error.errorCodeName
+                            + (error.getMessage() == null
+                            ? ""
+                            : ": " + error.getMessage());
+
+                    Throwable cause = error.getCause();
+                    int depth = 0;
+                    while (cause != null && depth < 4) {
+                        String detail = cause.getClass().getSimpleName();
+                        if (cause.getMessage() != null
+                                && !cause.getMessage().trim().isEmpty()) {
+                            detail += ": " + cause.getMessage();
+                        }
+                        message += " | " + detail;
+                        cause = cause.getCause();
+                        depth++;
+                    }
+
+                    showError("Media playback error: " + message);
                 }
             });
 
-            mediaPlayer.setMediaItem(
-                    MediaItem.fromUri(Uri.parse(songUri))
-            );
-
+            mediaPlayer.setMediaItem(MediaItem.fromUri(playbackUri));
             mediaPlayer.prepare();
             mediaPlayer.play();
 
@@ -705,7 +842,6 @@ public class Stage4TvPlayerActivity extends Activity {
                     "Could not start audio/video playback.",
                     error
             );
-
             showError(
                     "Could not start audio/video: " + errorText(error)
             );
