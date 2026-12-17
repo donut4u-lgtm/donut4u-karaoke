@@ -38,7 +38,7 @@ public final class Stage3LrcMatcher {
 
         public boolean isValid() {
             return !text.trim().isEmpty()
-                    && text.matches("(?s).*\\[\\d{1,3}:\\d{2}(?:\\.\\d{1,3})?\\].*");
+                    && text.matches("(?s).*\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\].*");
         }
     }
 
