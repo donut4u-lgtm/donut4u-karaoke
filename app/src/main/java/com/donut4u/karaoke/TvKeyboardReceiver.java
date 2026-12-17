@@ -55,6 +55,7 @@ public final class TvKeyboardReceiver {
     private static final String MIME_PNG = "image/png";
     private static final String MIME_WEBP = "image/webp";
     private static final String MIME_MIDI = "audio/midi";
+    private static final String MIME_LRC = "text/plain";
 
     public interface Listener {
 
@@ -778,13 +779,14 @@ public final class TvKeyboardReceiver {
                     false,
                     MIME_MIDI.equals(mimeType)
                             ? "MIDI size is invalid or exceeds 64 MB"
-                            : "Image size is invalid or exceeds 12 MB"
+                            : "TV media file size is invalid or exceeds 12 MB"
             );
             return null;
         }
 
         File mediaBaseDirectory =
                 MIME_MIDI.equals(mimeType)
+                        || MIME_LRC.equals(mimeType)
                         ? appContext.getFilesDir()
                         : appContext.getCacheDir();
 
@@ -807,6 +809,8 @@ public final class TvKeyboardReceiver {
         String filePrefix =
                 MIME_MIDI.equals(mimeType)
                         ? "song_"
+                        : MIME_LRC.equals(mimeType)
+                        ? "lyrics_"
                         : "background_";
 
         File temporaryFile =
@@ -1026,6 +1030,8 @@ public final class TvKeyboardReceiver {
         String filePrefix =
                 MIME_MIDI.equals(transfer.mimeType)
                         ? "song_"
+                        : MIME_LRC.equals(transfer.mimeType)
+                        ? "lyrics_"
                         : "background_";
 
         File finalFile =
@@ -1122,12 +1128,17 @@ public final class TvKeyboardReceiver {
         return MIME_JPEG.equals(mimeType)
                 || MIME_PNG.equals(mimeType)
                 || MIME_WEBP.equals(mimeType)
-                || MIME_MIDI.equals(mimeType);
+                || MIME_MIDI.equals(mimeType)
+                || MIME_LRC.equals(mimeType);
     }
 
     private String getMediaExtension(String mimeType) {
         if (MIME_MIDI.equals(mimeType)) {
             return ".mid";
+        }
+
+        if (MIME_LRC.equals(mimeType)) {
+            return ".lrc";
         }
 
         if (MIME_PNG.equals(mimeType)) {

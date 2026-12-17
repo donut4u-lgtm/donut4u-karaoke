@@ -49,6 +49,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -258,6 +260,109 @@ public class Stage3PlayerActivity extends Activity {
                     "Stage3Tv",
                     "TV state executor is unavailable.",
                     error);
+        }
+    }
+
+    /**
+     * Transfers the exact matched LRC source file to the TV so the
+     * TV-only Stage 3/4 players can show timed lyrics after the phone
+     * disconnects or the TV app is restarted.
+     */
+    private void sendExternalLyricsToTv(
+            String lrcText,
+            String lrcTitle
+    ) {
+        if (lrcText == null
+                || lrcText.trim().isEmpty()
+                || released
+                || returningToSongbook) {
+            return;
+        }
+
+        try {
+            tvStateExecutor.execute(() -> {
+                File transferFile = null;
+
+                try {
+                    PhoneTvConnectionManager manager =
+                            PhoneTvConnectionManager.getInstance();
+
+                    if (manager == null || !manager.isConnected()
+                            || released || returningToSongbook) {
+                        return;
+                    }
+
+                    String transferId = UUID.randomUUID().toString()
+                            .replace("-", "");
+
+                    String displayName = lrcTitle == null
+                            ? "" : lrcTitle.trim();
+
+                    if (displayName.isEmpty()) {
+                        displayName = "Stage3Lyrics.lrc";
+                    } else if (!displayName.toLowerCase(Locale.ROOT)
+                            .endsWith(".lrc")) {
+                        displayName += ".lrc";
+                    }
+
+                    File directory = new File(
+                            getCacheDir(),
+                            "stage3_tv_lyrics_transfer"
+                    );
+
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw new IOException(
+                                "Could not prepare the TV lyrics transfer."
+                        );
+                    }
+
+                    transferFile = new File(
+                            directory,
+                            transferId + ".lrc"
+                    );
+
+                    try (FileOutputStream output =
+                                 new FileOutputStream(transferFile)) {
+                        output.write(
+                                lrcText.getBytes(StandardCharsets.UTF_8)
+                        );
+                        output.flush();
+                        output.getFD().sync();
+                    }
+
+                    manager.sendMediaFile(
+                            transferFile,
+                            PhoneTvConnectionManager.MIME_LRC,
+                            transferId,
+                            displayName
+                    );
+
+                    Log.i(
+                            "Stage3Lyrics",
+                            "Transferred matched LRC to TV Songbook: "
+                                    + displayName
+                    );
+
+                } catch (Exception error) {
+                    Log.w(
+                            "Stage3Lyrics",
+                            "Could not transfer matched LRC to TV.",
+                            error
+                    );
+
+                } finally {
+                    if (transferFile != null && transferFile.exists()) {
+                        transferFile.delete();
+                    }
+                }
+            });
+
+        } catch (Exception error) {
+            Log.w(
+                    "Stage3Lyrics",
+                    "TV lyrics transfer executor is unavailable.",
+                    error
+            );
         }
     }
 
@@ -2273,26 +2378,31 @@ public class Stage3PlayerActivity extends Activity {
                         // If this MIDI/KAR has no embedded lyric events,
                         // use a strongly matched LRC entry from the same
                         // Stage 3 Songbook. The resulting lyric events use
-                        // the MIDI tempo map and are also sent to the TV.
+                        // the MIDI tempo map and the original LRC file is
+                        // also transferred to permanent TV Songbook storage.
+                        Stage3LrcMatcher.Match externalLrcMatch = null;
                         if (!currentMidiLyrics.hasLyrics()) {
-                            Stage3LrcMatcher.Match lrcMatch =
+                            externalLrcMatch =
                                     Stage3LrcMatcher.findMatchingLyrics(
                                             Stage3PlayerActivity.this,
                                             song.title,
                                             song.uri
                                     );
 
-                            if (lrcMatch != null && lrcMatch.isValid()) {
+                            if (externalLrcMatch != null
+                                    && externalLrcMatch.isValid()) {
                                 currentMidiLyrics =
                                         currentMidiLyrics.withLrcText(
-                                                lrcMatch.text
+                                                externalLrcMatch.text
                                         );
 
                                 Log.i(
                                         "Stage3Lyrics",
                                         "Matched external LRC for TV/phone playback: "
-                                                + lrcMatch.title
+                                                + externalLrcMatch.title
                                 );
+                            } else {
+                                externalLrcMatch = null;
                             }
                         }
 
@@ -2382,6 +2492,13 @@ public class Stage3PlayerActivity extends Activity {
                                 "update",
                                 currentMidiLyrics.activeLineNumberAtTick(
                                         midiEngine.getCurrentTick()));
+
+                        if (externalLrcMatch != null) {
+                            sendExternalLyricsToTv(
+                                    externalLrcMatch.text,
+                                    externalLrcMatch.title
+                            );
+                        }
                     }
 
                     @Override

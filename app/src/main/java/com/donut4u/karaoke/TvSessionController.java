@@ -471,6 +471,12 @@ public final class TvSessionController
                     transferId,
                     displayName
             );
+        } else if ("text/plain".equalsIgnoreCase(mimeType)) {
+            saveTransferredLyricsToSongbook(
+                    file,
+                    transferId,
+                    displayName
+            );
         }
 
         TvCommandHandler handler = activeStageHandler;
@@ -681,6 +687,166 @@ public final class TvSessionController
             android.util.Log.e(
                     "TvSessionController",
                     "Could not register received MIDI in the TV Songbook.",
+                    error
+            );
+        }
+    }
+
+    /**
+     * Saves an externally matched LRC file received from the phone.
+     * The TV Stage 3 and Stage 4 songbooks use the shared Stage 3
+     * preferences to find companion lyrics for the saved MIDI file.
+     */
+    private void saveTransferredLyricsToSongbook(
+            File file,
+            String transferId,
+            String displayName
+    ) {
+        try {
+            if (file == null || !file.isFile() || file.length() <= 0L) {
+                return;
+            }
+
+            SharedPreferences preferences =
+                    appContext.getSharedPreferences(
+                            "donut4u_stage3_songbook",
+                            Context.MODE_PRIVATE
+                    );
+
+            JSONArray songs = new JSONArray(
+                    preferences.getString("songs_json", "[]")
+            );
+
+            String title = displayName == null
+                    ? "" : displayName.trim();
+
+            if (title.isEmpty()) {
+                title = file.getName();
+            }
+
+            if (!title.toLowerCase(Locale.ROOT).endsWith(".lrc")) {
+                title += ".lrc";
+            }
+
+            String fileUri = Uri.fromFile(file).toString();
+            int replaceIndex = -1;
+            int maxNumber = 9999;
+
+            for (int i = 0; i < songs.length(); i++) {
+                JSONObject item = songs.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+
+                try {
+                    maxNumber = Math.max(
+                            maxNumber,
+                            Integer.parseInt(item.optString("number", ""))
+                    );
+                } catch (NumberFormatException ignored) {
+                }
+
+                if (transferId.equals(item.optString("transferId", ""))
+                        || fileUri.equals(item.optString("uri", ""))) {
+                    return;
+                }
+
+                if ("phone_transfer_lyrics".equals(
+                        item.optString("source", "")
+                ) && title.equalsIgnoreCase(
+                        item.optString("title", "")
+                )) {
+                    replaceIndex = i;
+                }
+            }
+
+            JSONObject entry;
+
+            if (replaceIndex >= 0) {
+                entry = songs.optJSONObject(replaceIndex);
+                if (entry == null) {
+                    entry = new JSONObject();
+                }
+            } else {
+                int nextNumber = maxNumber >= 99999
+                        ? 10000
+                        : Math.max(10000, maxNumber + 1);
+
+                String number = "";
+                boolean numberFound = false;
+
+                for (int attempt = 0; attempt < 90000; attempt++) {
+                    String candidate = String.format(
+                            Locale.US,
+                            "%05d",
+                            nextNumber
+                    );
+
+                    boolean used = false;
+                    for (int i = 0; i < songs.length(); i++) {
+                        JSONObject item = songs.optJSONObject(i);
+                        if (item != null && candidate.equals(
+                                item.optString("number", "")
+                        )) {
+                            used = true;
+                            break;
+                        }
+                    }
+
+                    if (!used) {
+                        number = candidate;
+                        numberFound = true;
+                        break;
+                    }
+
+                    nextNumber++;
+                    if (nextNumber > 99999) {
+                        nextNumber = 10000;
+                    }
+                }
+
+                if (!numberFound) {
+                    throw new IllegalStateException(
+                            "The TV Songbook has no free song numbers."
+                    );
+                }
+
+                entry = new JSONObject();
+                entry.put("number", number);
+            }
+
+            entry.put("title", title);
+            entry.put("uri", fileUri);
+            entry.put("type", "LYRICS");
+            entry.put("source", "phone_transfer_lyrics");
+            entry.put("transferId", transferId);
+
+            if (replaceIndex >= 0) {
+                songs.put(replaceIndex, entry);
+            } else {
+                songs.put(entry);
+            }
+
+            boolean saved = preferences.edit()
+                    .putString("songs_json", songs.toString())
+                    .commit();
+
+            if (!saved) {
+                android.util.Log.e(
+                        "TvSessionController",
+                        "Received LRC file could not be registered in the TV Songbook."
+                );
+            } else {
+                android.util.Log.i(
+                        "TvSessionController",
+                        "Saved phone LRC in TV Songbook: " + title
+                );
+            }
+
+        } catch (Exception error) {
+            android.util.Log.e(
+                    "TvSessionController",
+                    "Could not register received LRC in the TV Songbook.",
                     error
             );
         }

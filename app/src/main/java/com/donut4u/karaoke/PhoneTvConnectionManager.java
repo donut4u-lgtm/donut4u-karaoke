@@ -37,6 +37,7 @@ public final class PhoneTvConnectionManager {
     private static final String MIME_PNG = "image/png";
     private static final String MIME_WEBP = "image/webp";
     private static final String MIME_MIDI = "audio/midi";
+    public static final String MIME_LRC = "text/plain";
 
     private static volatile PhoneTvConnectionManager instance;
 
@@ -307,7 +308,7 @@ public final class PhoneTvConnectionManager {
             throw new IOException(
                     MIME_MIDI.equals(mimeType)
                             ? "MIDI/KAR file must be between 1 byte and 64 MB."
-                            : "Background image must be between 1 byte and 12 MB."
+                            : "TV media file must be between 1 byte and 12 MB."
             );
         }
 
@@ -479,7 +480,8 @@ public final class PhoneTvConnectionManager {
         return MIME_JPEG.equals(mimeType)
                 || MIME_PNG.equals(mimeType)
                 || MIME_WEBP.equals(mimeType)
-                || MIME_MIDI.equals(mimeType);
+                || MIME_MIDI.equals(mimeType)
+                || MIME_LRC.equals(mimeType);
     }
 
     private void requireSuccessfulResponse(
