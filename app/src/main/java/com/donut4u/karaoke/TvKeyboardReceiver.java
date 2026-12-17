@@ -1069,14 +1069,17 @@ public final class TvKeyboardReceiver {
         response.put("mimeType", transfer.mimeType);
         response.put("receivedBytes", transfer.receivedBytes);
 
-        writeResponse(writer, response);
-
+        // Queue registration before acknowledging the transfer. The
+        // receiver captures the listener now, so a phone disconnect after
+        // this acknowledgement cannot cancel TV Songbook persistence.
         notifyMediaFileReceived(
                 finalFile,
                 transfer.mimeType,
                 transfer.transferId,
                 transfer.displayName
         );
+
+        writeResponse(writer, response);
 
         return null;
     }
