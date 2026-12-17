@@ -2241,6 +2241,7 @@ public class Stage3PlayerActivity extends Activity {
                 midiEngine.play(
                         playableMidiUri,
                         selectedSoundFont,
+                        song.title,
                         new Stage3MidiEngine.Callback() {
 
                     @Override

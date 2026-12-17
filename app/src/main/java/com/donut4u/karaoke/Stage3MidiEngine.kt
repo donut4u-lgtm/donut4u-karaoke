@@ -237,10 +237,19 @@ class Stage3MidiEngine private constructor(
         return message
     }
 
+    fun play(
+        midiUri: String,
+        soundFontUri: String,
+        callback: Callback
+    ) {
+        play(midiUri, soundFontUri, "", callback)
+    }
+
     @Synchronized
     fun play(
         midiUri: String,
         soundFontUri: String,
+        displayName: String,
         callback: Callback
     ) {
 
@@ -397,7 +406,8 @@ class Stage3MidiEngine private constructor(
                  */
                 scheduleTvMidiTransfer(
                     midiFile,
-                    sessionId
+                    sessionId,
+                    displayName
                 )
 
                 markDiagnostic("BEFORE_FLUIDSYNTH_PLAY")
@@ -517,7 +527,8 @@ class Stage3MidiEngine private constructor(
      */
     private fun scheduleTvMidiTransfer(
         midiFile: File,
-        sessionId: Long
+        sessionId: Long,
+        displayName: String
     ) {
 
         var tvCopy: File? = null
@@ -645,7 +656,8 @@ class Stage3MidiEngine private constructor(
                         manager.sendMediaFile(
                             transferFile,
                             MIME_MIDI,
-                            transferId
+                            transferId,
+                            displayName.ifBlank { midiFile.name }
                         )
 
                         markDiagnostic(

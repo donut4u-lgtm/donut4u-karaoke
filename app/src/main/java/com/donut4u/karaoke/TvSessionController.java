@@ -2,11 +2,15 @@
 package com.donut4u.karaoke;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.Locale;
 
 /**
  * Central coordinator for the Donut4U TV session.
@@ -437,6 +441,21 @@ public final class TvSessionController
             String mimeType,
             String transferId
     ) {
+        onMediaFileReceived(
+                file,
+                mimeType,
+                transferId,
+                file == null ? "" : file.getName()
+        );
+    }
+
+    @Override
+    public void onMediaFileReceived(
+            File file,
+            String mimeType,
+            String transferId,
+            String displayName
+    ) {
 
         if (file == null
                 || !file.isFile()
@@ -444,6 +463,14 @@ public final class TvSessionController
                 || mimeType == null
                 || transferId == null) {
             return;
+        }
+
+        if ("audio/midi".equalsIgnoreCase(mimeType)) {
+            saveTransferredMidiToSongbook(
+                    file,
+                    transferId,
+                    displayName
+            );
         }
 
         TvCommandHandler handler = activeStageHandler;
@@ -479,6 +506,146 @@ public final class TvSessionController
                         e
                 );
             }
+        }
+    }
+
+    /**
+     * Keeps phone-transferred MIDI/KAR files in durable app storage
+     * and registers them in the TV Stage 3 Songbook. Stage 4 also
+     * reads Stage 3 Songbook entries, so the saved file is available
+     * to both TV songbook screens after playback or an app restart.
+     */
+    private void saveTransferredMidiToSongbook(
+            File file,
+            String transferId,
+            String displayName
+    ) {
+        try {
+            SharedPreferences preferences =
+                    appContext.getSharedPreferences(
+                            "donut4u_stage3_songbook",
+                            Context.MODE_PRIVATE
+                    );
+
+            JSONArray songs = new JSONArray(
+                    preferences.getString("songs_json", "[]")
+            );
+
+            String title = displayName == null
+                    ? "" : displayName.trim();
+
+            if (title.isEmpty()) {
+                JSONObject state = lastPhoneState;
+                if (state != null && state.optInt("stage", 0) == 3) {
+                    title = state.optString(
+                            "songTitle",
+                            state.optString("title", "")
+                    ).trim();
+                }
+            }
+
+            if (title.isEmpty()) {
+                title = file.getName();
+            }
+
+            String lowerTitle = title.toLowerCase(Locale.ROOT);
+            if (!lowerTitle.endsWith(".mid")
+                    && !lowerTitle.endsWith(".midi")
+                    && !lowerTitle.endsWith(".kar")) {
+                title += ".mid";
+            }
+
+            String fileUri = Uri.fromFile(file).toString();
+            int replaceIndex = -1;
+            int maxNumber = 9999;
+
+            for (int i = 0; i < songs.length(); i++) {
+                JSONObject item = songs.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+
+                String number = item.optString("number", "");
+                try {
+                    maxNumber = Math.max(
+                            maxNumber,
+                            Integer.parseInt(number)
+                    );
+                } catch (NumberFormatException ignored) {
+                }
+
+                if (transferId.equals(
+                        item.optString("transferId", "")
+                ) || fileUri.equals(item.optString("uri", ""))) {
+                    return;
+                }
+
+                if ("phone_transfer".equals(
+                        item.optString("source", "")
+                ) && title.equalsIgnoreCase(
+                        item.optString("title", "")
+                )) {
+                    replaceIndex = i;
+                }
+            }
+
+            JSONObject entry;
+
+            if (replaceIndex >= 0) {
+                entry = songs.optJSONObject(replaceIndex);
+                if (entry == null) {
+                    entry = new JSONObject();
+                }
+            } else {
+                int nextNumber = Math.max(10000, maxNumber + 1);
+                if (nextNumber > 99999) {
+                    nextNumber = 10000;
+                }
+
+                String number = String.format(
+                        Locale.US,
+                        "%05d",
+                        nextNumber
+                );
+
+                entry = new JSONObject();
+                entry.put("number", number);
+            }
+
+            entry.put("title", title);
+            entry.put("uri", fileUri);
+            entry.put("type", "MIDI/KAR");
+            entry.put("source", "phone_transfer");
+            entry.put("transferId", transferId);
+
+            if (replaceIndex >= 0) {
+                songs.put(replaceIndex, entry);
+            } else {
+                songs.put(entry);
+            }
+
+            boolean saved = preferences.edit()
+                    .putString("songs_json", songs.toString())
+                    .commit();
+
+            if (!saved) {
+                android.util.Log.e(
+                        "TvSessionController",
+                        "Received MIDI file was saved, but its TV Songbook entry could not be committed."
+                );
+            } else {
+                android.util.Log.i(
+                        "TvSessionController",
+                        "Saved phone MIDI to TV Songbook: " + title
+                );
+            }
+
+        } catch (Exception error) {
+            android.util.Log.e(
+                    "TvSessionController",
+                    "Could not register received MIDI in the TV Songbook.",
+                    error
+            );
         }
     }
 

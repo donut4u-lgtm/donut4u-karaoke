@@ -265,6 +265,20 @@ public final class PhoneTvConnectionManager {
             String mimeType,
             String transferId
     ) throws Exception {
+        return sendMediaFile(
+                mediaFile,
+                mimeType,
+                transferId,
+                mediaFile == null ? "" : mediaFile.getName()
+        );
+    }
+
+    public synchronized JSONObject sendMediaFile(
+            File mediaFile,
+            String mimeType,
+            String transferId,
+            String displayName
+    ) throws Exception {
 
         if (mediaFile == null || !mediaFile.isFile()) {
             throw new IOException(
@@ -326,6 +340,12 @@ public final class PhoneTvConnectionManager {
             begin.put("type", "media_begin");
             begin.put("transferId", safeTransferId);
             begin.put("mimeType", mimeType);
+            String safeDisplayName = displayName == null
+                    ? "" : displayName.trim();
+            if (safeDisplayName.length() > 255) {
+                safeDisplayName = safeDisplayName.substring(0, 255);
+            }
+            begin.put("displayName", safeDisplayName);
             begin.put("totalBytes", totalBytes);
 
             JSONObject beginResponse = request(begin);

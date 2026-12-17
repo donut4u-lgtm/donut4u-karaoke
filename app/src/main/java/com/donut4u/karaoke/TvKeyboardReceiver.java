@@ -89,6 +89,15 @@ public final class TvKeyboardReceiver {
                 String transferId
         ) {
         }
+
+        default void onMediaFileReceived(
+                File file,
+                String mimeType,
+                String transferId,
+                String displayName
+        ) {
+            onMediaFileReceived(file, mimeType, transferId);
+        }
     }
 
     private static final Object LOCK = new Object();
@@ -123,6 +132,7 @@ public final class TvKeyboardReceiver {
 
         final String transferId;
         final String mimeType;
+        final String displayName;
         final long totalBytes;
         final File temporaryFile;
         final FileOutputStream output;
@@ -132,12 +142,15 @@ public final class TvKeyboardReceiver {
         MediaTransfer(
                 String transferId,
                 String mimeType,
+                String displayName,
                 long totalBytes,
                 File temporaryFile,
                 FileOutputStream output
         ) {
             this.transferId = transferId;
             this.mimeType = mimeType;
+            this.displayName = displayName == null
+                    ? "" : displayName.trim();
             this.totalBytes = totalBytes;
             this.temporaryFile = temporaryFile;
             this.output = output;
@@ -770,11 +783,13 @@ public final class TvKeyboardReceiver {
             return null;
         }
 
+        File mediaBaseDirectory =
+                MIME_MIDI.equals(mimeType)
+                        ? appContext.getFilesDir()
+                        : appContext.getCacheDir();
+
         File mediaDirectory =
-                new File(
-                        appContext.getCacheDir(),
-                        "tv_media"
-                );
+                new File(mediaBaseDirectory, "tv_media");
 
         if (!mediaDirectory.exists()
                 && !mediaDirectory.mkdirs()) {
@@ -785,6 +800,9 @@ public final class TvKeyboardReceiver {
             );
             return null;
         }
+
+        String displayName =
+                request.optString("displayName", "").trim();
 
         String filePrefix =
                 MIME_MIDI.equals(mimeType)
@@ -816,6 +834,7 @@ public final class TvKeyboardReceiver {
                     new MediaTransfer(
                             transferId,
                             mimeType,
+                            displayName,
                             totalBytes,
                             temporaryFile,
                             output
@@ -1049,7 +1068,8 @@ public final class TvKeyboardReceiver {
         notifyMediaFileReceived(
                 finalFile,
                 transfer.mimeType,
-                transfer.transferId
+                transfer.transferId,
+                transfer.displayName
         );
 
         return null;
@@ -1124,7 +1144,8 @@ public final class TvKeyboardReceiver {
     private void notifyMediaFileReceived(
             File file,
             String mimeType,
-            String transferId
+            String transferId,
+            String displayName
     ) {
         mainHandler.post(() -> {
             Listener listener = activeListener;
@@ -1138,7 +1159,8 @@ public final class TvKeyboardReceiver {
                     listener.onMediaFileReceived(
                             file,
                             mimeType,
-                            transferId
+                            transferId,
+                            displayName
                     );
                 } catch (Exception e) {
                     notifyError(
