@@ -157,8 +157,23 @@ public class Stage4TvPlayerActivity extends Activity {
         if (lrcUri == null) lrcUri = "";
 
         String normalizedType = songType.toUpperCase(Locale.ROOT);
+        String mediaExtension = getMediaExtension(songUri, songTitle);
+
+        // Older Songbook entries can retain a generic AUDIO type even when
+        // the actual selected file is MIDI/KAR. The file extension is the
+        // authoritative fallback for playback mode.
         midiMode = normalizedType.contains("MIDI")
-                || normalizedType.contains("KAR");
+                || normalizedType.contains("KAR")
+                || "mid".equals(mediaExtension)
+                || "midi".equals(mediaExtension)
+                || "kar".equals(mediaExtension);
+
+        if (midiMode) {
+            songType = "MIDI/KAR";
+        } else if (isVideoExtension(mediaExtension)
+                || normalizedType.contains("VIDEO")) {
+            songType = "VIDEO";
+        }
 
         try {
             buildScreen();
@@ -199,6 +214,42 @@ public class Stage4TvPlayerActivity extends Activity {
                     "Could not open this song: " + errorText(error)
             );
         }
+    }
+
+    private String getMediaExtension(String sourceUri, String displayTitle) {
+        String path = "";
+
+        try {
+            Uri parsed = Uri.parse(sourceUri == null ? "" : sourceUri);
+            path = parsed.getLastPathSegment();
+        } catch (Throwable ignored) {
+            // Fall back to the visible title when the URI cannot be parsed.
+        }
+
+        String extension = extensionOf(path);
+        return extension.isEmpty() ? extensionOf(displayTitle) : extension;
+    }
+
+    private String extensionOf(String value) {
+        if (value == null) return "";
+
+        int dot = value.lastIndexOf('.');
+        if (dot < 0 || dot == value.length() - 1) return "";
+
+        return value.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isVideoExtension(String extension) {
+        return "mp4".equals(extension)
+                || "mkv".equals(extension)
+                || "webm".equals(extension)
+                || "mov".equals(extension)
+                || "3gp".equals(extension);
+    }
+
+    private boolean isVideoSong() {
+        return "VIDEO".equalsIgnoreCase(songType)
+                || isVideoExtension(getMediaExtension(songUri, songTitle));
     }
 
     private String errorText(Throwable error) {
@@ -420,7 +471,7 @@ public class Stage4TvPlayerActivity extends Activity {
 
         setContentView(root);
 
-        if (!songType.toUpperCase(Locale.ROOT).contains("VIDEO")) {
+        if (!isVideoSong()) {
             videoTexture.setVisibility(View.GONE);
         }
 
@@ -601,7 +652,7 @@ public class Stage4TvPlayerActivity extends Activity {
 
             mediaPlayer = new ExoPlayer.Builder(this).build();
 
-            if (songType.toUpperCase(Locale.ROOT).contains("VIDEO")) {
+            if (isVideoSong()) {
                 videoTexture.setVisibility(View.VISIBLE);
                 mediaPlayer.setVideoTextureView(videoTexture);
             }
