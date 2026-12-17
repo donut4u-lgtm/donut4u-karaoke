@@ -895,7 +895,30 @@ public class Stage1TvActivity extends Activity
         settings.setUseWideViewPort(true);
 
         player.setBackgroundColor(Color.BLACK);
-        player.setWebChromeClient(new WebChromeClient());
+        player.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onReceivedTitle(WebView view, String pageTitle) {
+                super.onReceivedTitle(view, pageTitle);
+
+                if (pageTitle == null
+                        || !pageTitle.startsWith("YOUTUBE_ERROR_")) {
+                    return;
+                }
+
+                String errorCode = pageTitle.substring(
+                        "YOUTUBE_ERROR_".length()
+                );
+
+                runOnUiThread(() -> {
+                    if (!destroyed && channel != null) {
+                        channel.setText(
+                                "YOUTUBE PLAYER ERROR " + errorCode
+                                        + " - SELECT ANOTHER VIDEO"
+                        );
+                    }
+                });
+            }
+        });
         player.setWebViewClient(new WebViewClient());
 
         videoFrame.addView(
