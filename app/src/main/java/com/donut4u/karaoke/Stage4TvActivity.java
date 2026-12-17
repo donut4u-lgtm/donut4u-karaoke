@@ -1256,11 +1256,34 @@ public class Stage4TvActivity extends Activity {
         return dot > 0 ? clean.substring(0, dot) : clean;
     }
 
+    private String normalizeLyricsName(String value) {
+        if (value == null) {
+            return "";
+        }
+
+        String name = value.trim().toLowerCase(Locale.ROOT);
+
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            name = name.substring(0, dot);
+        }
+
+        name = name.replaceAll(
+                "^[\\s\\-_]*\\d{1,8}[\\s\\-_.)]+",
+                "");
+
+        return name.replaceAll("[^a-z0-9]+", "");
+    }
+
     private String findMatchingLyricsUri(TvSong mediaSong) {
         if (mediaSong == null) return "";
 
-        String mediaBase = fileNameWithoutExtension(mediaSong.title);
-        if (mediaBase.isEmpty()) return "";
+        String wanted = normalizeLyricsName(mediaSong.title);
+        if (wanted.isEmpty()) return "";
+
+        String exactMatch = "";
+        String partialMatch = "";
+        int partialMatches = 0;
 
         String[] sources = new String[]{
                 preferences.getString(SONGS_KEY, "[]"),
@@ -1279,14 +1302,39 @@ public class Stage4TvActivity extends Activity {
                     String title = item.optString("title", "");
                     String uri = item.optString("uri", "");
 
-                    if ("LYRICS".equalsIgnoreCase(type)
-                            && mediaBase.equals(
-                                    fileNameWithoutExtension(title))
-                            && !uri.trim().isEmpty()
-                            && canReadUri(Uri.parse(uri))) {
-                        return uri;
+                    boolean lyricsType =
+                            "LYRICS".equalsIgnoreCase(type)
+                                    || title.toLowerCase(Locale.ROOT)
+                                    .endsWith(".lrc");
+
+                    if (!lyricsType || uri.trim().isEmpty()) {
+                        continue;
+                    }
+
+                    String candidate = normalizeLyricsName(title);
+                    if (candidate.isEmpty()
+                            || !canReadUri(Uri.parse(uri))) {
+                        continue;
+                    }
+
+                    if (wanted.equals(candidate)) {
+                        exactMatch = uri;
+                        break;
+                    }
+
+                    if (candidate.length() >= 5
+                            && wanted.length() >= 5
+                            && (wanted.contains(candidate)
+                            || candidate.contains(wanted))) {
+                        partialMatch = uri;
+                        partialMatches++;
                     }
                 }
+
+                if (!exactMatch.isEmpty()) {
+                    break;
+                }
+
             } catch (Exception e) {
                 android.util.Log.e(
                         "Stage4TV",
@@ -1296,7 +1344,12 @@ public class Stage4TvActivity extends Activity {
             }
         }
 
-        return "";
+        if (!exactMatch.isEmpty()) {
+            return exactMatch;
+        }
+
+        // A partial filename match is safe only when it is unique.
+        return partialMatches == 1 ? partialMatch : "";
     }
 
     private void playSong(TvSong song) {
