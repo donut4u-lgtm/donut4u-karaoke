@@ -261,6 +261,14 @@ public class Stage4TvActivity extends Activity {
             return canReadSongHubMidi(uri);
         }
 
+        // Network-backed media is opened by the player itself. Do not
+        // reject these Songbook entries merely because they are not
+        // local content:// or file:// URIs.
+        if ("http".equalsIgnoreCase(scheme)
+                || "https".equalsIgnoreCase(scheme)) {
+            return true;
+        }
+
         try {
             if ("content".equalsIgnoreCase(scheme)) {
                 try (java.io.InputStream input =
