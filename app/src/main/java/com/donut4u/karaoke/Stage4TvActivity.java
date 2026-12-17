@@ -11,6 +11,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
@@ -34,6 +36,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class Stage4TvActivity extends Activity {
 
@@ -81,6 +85,12 @@ public class Stage4TvActivity extends Activity {
     private TvSessionController tvSessionController;
     private TvSessionController.TvCommandHandler tvCommandHandler;
 
+    private final ExecutorService importExecutor =
+            Executors.newSingleThreadExecutor();
+    private final Handler mainHandler =
+            new Handler(Looper.getMainLooper());
+
+    private volatile boolean importInProgress;
     private boolean phoneControlled;
     private boolean activityDestroyed;
 
@@ -936,6 +946,8 @@ public class Stage4TvActivity extends Activity {
     @Override
     protected void onDestroy() {
         activityDestroyed = true;
+        importInProgress = false;
+        importExecutor.shutdownNow();
 
         if (tvSessionController != null && tvCommandHandler != null) {
             tvSessionController.unregisterStageHandler(tvCommandHandler);
@@ -946,6 +958,10 @@ public class Stage4TvActivity extends Activity {
     }
 
     private void chooseSongsFromTv() {
+        if (importInProgress || activityDestroyed) {
+            return;
+        }
+
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
 
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -988,53 +1004,122 @@ public class Stage4TvActivity extends Activity {
             return;
         }
 
-        int imported = 0;
-        int skipped = 0;
-
+        ArrayList<Uri> selectedUris = new ArrayList<>();
         ClipData clip = data.getClipData();
 
         if (clip != null) {
             for (int i = 0; i < clip.getItemCount(); i++) {
                 Uri uri = clip.getItemAt(i).getUri();
-
-                if (importSong(uri, data.getFlags())) {
-                    imported++;
-                } else {
-                    skipped++;
+                if (uri != null) {
+                    selectedUris.add(uri);
                 }
             }
-        } else {
-            Uri uri = data.getData();
+        } else if (data.getData() != null) {
+            selectedUris.add(data.getData());
+        }
 
-            if (uri != null) {
-                if (importSong(uri, data.getFlags())) {
-                    imported++;
-                } else {
-                    skipped++;
+        if (selectedUris.isEmpty() || importInProgress) {
+            return;
+        }
+
+        final int permissionFlags = data.getFlags();
+        importInProgress = true;
+
+        if (importButton != null) {
+            importButton.setEnabled(false);
+            importButton.setText("SAVING FILES...");
+        }
+
+        if (songList != null) {
+            songList.setVisibility(View.INVISIBLE);
+        }
+
+        if (countLabel != null) {
+            countLabel.setText("COPYING SONG FILES TO TV STORAGE...");
+        }
+
+        try {
+            importExecutor.execute(() -> {
+                int imported = 0;
+                int skipped = 0;
+
+                for (Uri uri : selectedUris) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (importSong(uri, permissionFlags)) {
+                        imported++;
+                    } else {
+                        skipped++;
+                    }
                 }
+
+                final int importedCount = imported;
+                final int skippedCount = skipped;
+
+                mainHandler.post(() -> {
+                    if (activityDestroyed) {
+                        return;
+                    }
+
+                    importInProgress = false;
+
+                    if (importButton != null) {
+                        importButton.setEnabled(true);
+                        importButton.setText(
+                                "IMPORT SONGS FROM THIS TV"
+                        );
+                    }
+
+                    if (songList != null) {
+                        songList.setVisibility(View.VISIBLE);
+                    }
+
+                    loadSongs();
+
+                    if (adapter != null) {
+                        adapter.notifyDataSetChanged();
+                    }
+
+                    updateCount();
+
+                    Toast.makeText(
+                            this,
+                            "Imported: " + importedCount
+                                    + "   Skipped: " + skippedCount,
+                            Toast.LENGTH_LONG
+                    ).show();
+
+                    if (!songs.isEmpty() && songList != null) {
+                        songList.setSelection(0);
+                        songList.requestFocus();
+                    } else if (importButton != null) {
+                        importButton.requestFocus();
+                    }
+                });
+            });
+
+        } catch (RuntimeException error) {
+            importInProgress = false;
+
+            if (importButton != null) {
+                importButton.setEnabled(true);
+                importButton.setText("IMPORT SONGS FROM THIS TV");
             }
-        }
 
-        loadSongs();
+            if (songList != null) {
+                songList.setVisibility(View.VISIBLE);
+            }
 
-        if (adapter != null) {
-            adapter.notifyDataSetChanged();
-        }
+            updateCount();
 
-        updateCount();
-
-        Toast.makeText(
-                this,
-                "Imported: " + imported
-                        + "   Skipped: " + skipped,
-                Toast.LENGTH_LONG
-        ).show();
-
-        if (!songs.isEmpty()) {
-            songList.setSelection(0);
-            songList.requestFocus();
-        } else {
-            importButton.requestFocus();
+            android.util.Log.e(
+                    "Stage4TV",
+                    "Could not start background TV Songbook import.",
+                    error
+            );
         }
     }
 
@@ -1043,7 +1128,10 @@ public class Stage4TvActivity extends Activity {
 
         String sourceUri = uri.toString();
 
-        if (sourceUri.trim().isEmpty()) return false;
+        if (sourceUri.trim().isEmpty()
+                || loadedUris.contains(sourceUri)) {
+            return false;
+        }
 
         // Remember the source URI separately from the private copied file.
         // Re-importing the same provider item should not create duplicates.
@@ -1073,11 +1161,10 @@ public class Stage4TvActivity extends Activity {
         String extension = getExtension(fileName);
 
         if (!isSupported(extension)) {
-            Toast.makeText(
-                    this,
-                    "Unsupported file: " + fileName,
-                    Toast.LENGTH_SHORT
-            ).show();
+            android.util.Log.w(
+                    "Stage4TV",
+                    "Skipped unsupported TV import: " + fileName
+            );
             return false;
         }
 
@@ -1144,6 +1231,9 @@ public class Stage4TvActivity extends Activity {
                 int read;
 
                 while ((read = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IOException("TV import was cancelled.");
+                    }
                     output.write(buffer, 0, read);
                 }
 
@@ -1214,13 +1304,6 @@ public class Stage4TvActivity extends Activity {
                     "Could not permanently import TV song file: " + fileName,
                     error
             );
-
-            Toast.makeText(
-                    this,
-                    "Could not save " + fileName
-                            + ": " + error.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
 
             return false;
         }

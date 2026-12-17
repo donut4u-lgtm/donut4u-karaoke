@@ -1158,27 +1158,34 @@ public final class TvKeyboardReceiver {
             String transferId,
             String displayName
     ) {
-        mainHandler.post(() -> {
-            Listener listener = activeListener;
+        // Capture the active listener before the phone can disconnect.
+        // A completed file must still be registered in the TV Songbook
+        // even if the shared session is disabled before the main-thread
+        // callback runs.
+        Listener listener = activeListener;
 
-            if (running
-                    && sessionEnabled
-                    && listener != null
-                    && file != null
-                    && file.exists()) {
-                try {
-                    listener.onMediaFileReceived(
-                            file,
-                            mimeType,
-                            transferId,
-                            displayName
-                    );
-                } catch (Exception e) {
-                    notifyError(
-                            "Unable to process received TV media: "
-                                    + safeMessage(e)
-                    );
-                }
+        if (listener == null || file == null || !file.exists()) {
+            return;
+        }
+
+        mainHandler.post(() -> {
+            if (!file.exists()) {
+                return;
+            }
+
+            try {
+                listener.onMediaFileReceived(
+                        file,
+                        mimeType,
+                        transferId,
+                        displayName
+                );
+            } catch (Exception error) {
+                android.util.Log.e(
+                        "TvKeyboardReceiver",
+                        "Unable to process received TV media.",
+                        error
+                );
             }
         });
     }

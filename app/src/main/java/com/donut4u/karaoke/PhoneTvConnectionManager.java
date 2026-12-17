@@ -244,16 +244,16 @@ public final class PhoneTvConnectionManager {
     }
 
     /**
-     * Transfers an image or MIDI file to the paired TV.
+     * Transfers an image, MIDI/KAR file or timed LRC companion to the paired TV.
      *
      * Protocol:
      * 1. media_begin declares the transfer and expected file size.
      * 2. media_chunk sends Base64-encoded data with its byte offset.
      * 3. Every chunk waits for a TV acknowledgement.
-     * 4. media_end asks the TV to finalize the completed file.
+     * 4. media_end asks the TV to finalize and register the completed file.
      *
-     * Supported formats: JPEG, PNG, WebP and standard MIDI/KAR.
-     * Images are limited to 12 MB; MIDI/KAR files are limited to 64 MB.
+     * Supported formats: JPEG, PNG, WebP, standard MIDI/KAR and LRC.
+     * Images and LRC files are limited to 12 MB; MIDI/KAR files are limited to 64 MB.
      *
      * The TV receiver must implement the matching media protocol.
      *

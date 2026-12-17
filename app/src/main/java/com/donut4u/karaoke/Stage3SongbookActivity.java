@@ -434,7 +434,16 @@ public class Stage3SongbookActivity extends Activity {
                     ? ""
                     : searchInput.getText().toString();
 
-            ArrayList<Song> matches = getFilteredSongs(query);
+            ArrayList<Song> filtered = getFilteredSongs(query);
+            ArrayList<Song> matches = new ArrayList<>();
+
+            // Companion files remain in the TV Songbook for lyric matching,
+            // but phone search must return playable songs only.
+            for (Song song : filtered) {
+                if (isPlayableSong(song)) {
+                    matches.add(song);
+                }
+            }
 
             int maximumResults = Math.min(matches.size(), 100);
 
