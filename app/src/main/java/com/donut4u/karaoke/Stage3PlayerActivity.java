@@ -2264,6 +2264,32 @@ public class Stage3PlayerActivity extends Activity {
                         currentMidiLyrics =
                                 Stage3MidiLyrics.read(midiFile);
 
+                        // If this MIDI/KAR has no embedded lyric events,
+                        // use a strongly matched LRC entry from the same
+                        // Stage 3 Songbook. The resulting lyric events use
+                        // the MIDI tempo map and are also sent to the TV.
+                        if (!currentMidiLyrics.hasLyrics()) {
+                            Stage3LrcMatcher.Match lrcMatch =
+                                    Stage3LrcMatcher.findMatchingLyrics(
+                                            Stage3PlayerActivity.this,
+                                            song.title,
+                                            song.uri
+                                    );
+
+                            if (lrcMatch != null && lrcMatch.isValid()) {
+                                currentMidiLyrics =
+                                        currentMidiLyrics.withLrcText(
+                                                lrcMatch.text
+                                        );
+
+                                Log.i(
+                                        "Stage3Lyrics",
+                                        "Matched external LRC for TV/phone playback: "
+                                                + lrcMatch.title
+                                );
+                            }
+                        }
+
                         try {
                             currentMidiNoteReader =
                                     Stage3MidiNoteReader.read(midiFile);

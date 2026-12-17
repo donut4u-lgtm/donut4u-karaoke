@@ -64,6 +64,7 @@ public final class Stage3LrcMatcher {
 
             int bestIndex = -1;
             int bestScore = 0;
+            int bestMatchCount = 0;
 
             for (int i = 0; i < songs.length(); i++) {
                 JSONObject item = songs.optJSONObject(i);
@@ -88,11 +89,16 @@ public final class Stage3LrcMatcher {
                 if (score > bestScore) {
                     bestScore = score;
                     bestIndex = i;
+                    bestMatchCount = 1;
+                } else if (score > 0 && score == bestScore) {
+                    bestMatchCount++;
                 }
             }
 
-            // Require a strong title match. Never attach unrelated lyrics.
-            if (bestIndex < 0 || bestScore < 80) {
+            // Require one strong, unambiguous match. Never attach
+            // unrelated lyrics when two Songbook entries look alike.
+            if (bestIndex < 0 || bestScore < 80
+                    || bestMatchCount != 1) {
                 return null;
             }
 
@@ -275,6 +281,8 @@ public final class Stage3LrcMatcher {
         result = result.toLowerCase(Locale.ROOT);
         result = result.replaceAll(
                 "\\.(mid|midi|kar|lrc)$", "");
+        result = result.replaceAll(
+                "^[\\s\\-_]*\\d{1,8}[\\s\\-_.)]+", "");
 
         result = result.replaceAll(
                 "[^a-z0-9]+", "");
