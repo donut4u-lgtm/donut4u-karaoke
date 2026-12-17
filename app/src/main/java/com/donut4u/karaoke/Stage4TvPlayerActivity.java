@@ -805,12 +805,12 @@ public class Stage4TvPlayerActivity extends Activity {
                     android.util.Log.e(
                             "Stage4TVPlayer",
                             "Media3 playback failed. Code="
-                                    + error.errorCodeName
+                                    + error.getErrorCodeName()
                                     + ", message=" + error.getMessage(),
                             error
                     );
 
-                    String message = error.errorCodeName
+                    String message = error.getErrorCodeName()
                             + (error.getMessage() == null
                             ? ""
                             : ": " + error.getMessage());
