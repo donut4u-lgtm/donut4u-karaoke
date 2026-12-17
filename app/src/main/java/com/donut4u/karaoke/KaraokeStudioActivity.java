@@ -86,6 +86,14 @@ public class KaraokeStudioActivity extends Activity {
     private static final String EXTRA_TV_MODE =
             "com.donut4u.karaoke.EXTRA_TV_MODE";
 
+    // Keep Stage 2 on the same YouTube WebView origin used by
+    // OnlineSongActivity, Stage1TvActivity and TvMonitorActivity.
+    private static final String YOUTUBE_APP_ORIGIN =
+            "https://com.donut4u.karaoke";
+
+    private static final String YOUTUBE_APP_BASE_URL =
+            YOUTUBE_APP_ORIGIN + "/";
+
     private static final int BG = Color.rgb(18, 18, 24);
     private static final int PANEL = Color.rgb(35, 35, 46);
     private static final int ACCENT = Color.rgb(255, 185, 70);
@@ -2131,7 +2139,7 @@ public class KaraokeStudioActivity extends Activity {
                 + "width:'100%',height:'100%',"
                 + "videoId:'" + videoId + "',"
                 + "playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,"
-                + "origin:'https://donut4u-karaoke.onrender.com'},"
+                + "origin:'" + YOUTUBE_APP_ORIGIN + "'},"
                 + "events:{"
                 + "onReady:function(e){DonutBridge.onReady();e.target.playVideo();},"
                 + "onStateChange:function(e){DonutBridge.onState(String(e.data));},"
@@ -2146,7 +2154,7 @@ public class KaraokeStudioActivity extends Activity {
         videoWebView.stopLoading();
 
         videoWebView.loadDataWithBaseURL(
-                "https://donut4u-karaoke.onrender.com/",
+                YOUTUBE_APP_BASE_URL,
                 html,
                 "text/html",
                 "UTF-8",
