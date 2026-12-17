@@ -580,9 +580,14 @@ public final class TvSessionController
                     return;
                 }
 
-                if ("phone_transfer".equals(
-                        item.optString("source", "")
-                ) && title.equalsIgnoreCase(
+                String existingUri = item.optString("uri", "");
+                boolean isPhoneTransfer =
+                        "phone_transfer".equals(
+                                item.optString("source", "")
+                        ) || (existingUri.startsWith("file:")
+                                && existingUri.contains("/tv_media/song_"));
+
+                if (isPhoneTransfer && title.equalsIgnoreCase(
                         item.optString("title", "")
                 )) {
                     replaceIndex = i;
