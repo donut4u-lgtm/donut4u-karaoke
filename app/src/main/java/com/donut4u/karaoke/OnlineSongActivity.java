@@ -431,9 +431,11 @@ public class OnlineSongActivity extends Activity {
 
                     if (!sessionValid) {
                         allowOfflineAccess(user);
-                    } else {
-                        offlineAccess = true;
                     }
+                    // A Firebase Realtime Database disconnect does not prove
+                    // that the device has lost internet access. Keep a session
+                    // that was already verified online usable for YouTube.
+
                 }
             }
 
@@ -761,7 +763,7 @@ public class OnlineSongActivity extends Activity {
         outer.addView(root);
 
         TextView heading = new TextView(this);
-        heading.setText("🎤 DONUT4U KARAOKE STAGE");
+        heading.setText("🎤 STAGE 1 - YOUTUBE KARAOKE");
         heading.setTextColor(GREEN);
         heading.setTextSize(24);
         heading.setTypeface(null, Typeface.BOLD);
