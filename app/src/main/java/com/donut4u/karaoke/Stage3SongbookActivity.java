@@ -769,7 +769,21 @@ public class Stage3SongbookActivity extends Activity {
             try {
                 getContentResolver().takePersistableUriPermission(
                         treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Exception ignored) {
+            } catch (Exception error) {
+                android.util.Log.e(
+                        "Stage3Songbook",
+                        "Could not preserve SongHub folder access.",
+                        error
+                );
+            }
+
+            if (!hasPersistedTreeReadPermission(treeUri)) {
+                Toast.makeText(
+                        this,
+                        "Android did not preserve access to the selected SongHub folder.",
+                        Toast.LENGTH_LONG
+                ).show();
+                return;
             }
 
             int imported = scanSongHubFolder(treeUri, treeUri);
@@ -878,8 +892,11 @@ public class Stage3SongbookActivity extends Activity {
                         Uri blobUri = findSiblingBlob(treeUri, folderUri);
                         imported += importSongHubIndex(childUri, blobUri);
                     } else if (isSupported(getExtension(name))) {
-                        if (importSong(childUri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION)) {
+                        if (importSong(
+                                childUri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                treeUri
+                        )) {
                             imported++;
                         }
                     }
@@ -1191,6 +1208,38 @@ public class Stage3SongbookActivity extends Activity {
     }
 
     private boolean importSong(Uri uri, int flags) {
+        return importSong(uri, flags, null);
+    }
+
+    private boolean hasPersistedTreeReadPermission(Uri treeUri) {
+        if (treeUri == null || !DocumentsContract.isTreeUri(treeUri)) {
+            return false;
+        }
+
+        try {
+            for (android.content.UriPermission permission
+                    : getContentResolver().getPersistedUriPermissions()) {
+                if (treeUri.equals(permission.getUri())
+                        && permission.isReadPermission()) {
+                    return true;
+                }
+            }
+        } catch (Exception error) {
+            android.util.Log.w(
+                    "Stage3Songbook",
+                    "Could not inspect persisted SongHub permissions.",
+                    error
+            );
+        }
+
+        return false;
+    }
+
+    private boolean importSong(
+            Uri uri,
+            int flags,
+            Uri inheritedTreeUri
+    ) {
         if (uri == null) {
             return false;
         }
@@ -1231,6 +1280,9 @@ public class Stage3SongbookActivity extends Activity {
          * but fail later when playback opens the file.
          */
         boolean treeDocument = DocumentsContract.isTreeUri(uri);
+        boolean inheritedTreeGrant =
+                inheritedTreeUri != null
+                        && hasPersistedTreeReadPermission(inheritedTreeUri);
 
         if (!hasReadGrant) {
             Toast.makeText(this,
@@ -1239,7 +1291,7 @@ public class Stage3SongbookActivity extends Activity {
             return false;
         }
 
-        if (!treeDocument) {
+        if (!treeDocument && !inheritedTreeGrant) {
             boolean persistableGrant =
                     (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0;
 
