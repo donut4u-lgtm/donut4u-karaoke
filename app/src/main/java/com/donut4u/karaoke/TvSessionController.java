@@ -597,16 +597,48 @@ public final class TvSessionController
                     entry = new JSONObject();
                 }
             } else {
-                int nextNumber = Math.max(10000, maxNumber + 1);
-                if (nextNumber > 99999) {
-                    nextNumber = 10000;
+                int nextNumber = maxNumber >= 99999
+                        ? 10000
+                        : Math.max(10000, maxNumber + 1);
+
+                String number = "";
+                boolean numberFound = false;
+
+                for (int attempt = 0; attempt < 90000; attempt++) {
+                    String candidate = String.format(
+                            Locale.US,
+                            "%05d",
+                            nextNumber
+                    );
+
+                    boolean alreadyUsed = false;
+                    for (int i = 0; i < songs.length(); i++) {
+                        JSONObject item = songs.optJSONObject(i);
+                        if (item != null && candidate.equals(
+                                item.optString("number", "")
+                        )) {
+                            alreadyUsed = true;
+                            break;
+                        }
+                    }
+
+                    if (!alreadyUsed) {
+                        number = candidate;
+                        numberFound = true;
+                        break;
+                    }
+
+                    nextNumber++;
+                    if (nextNumber > 99999) {
+                        nextNumber = 10000;
+                    }
                 }
 
-                String number = String.format(
-                        Locale.US,
-                        "%05d",
-                        nextNumber
-                );
+                if (!numberFound) {
+                    throw new IllegalStateException(
+                            "The TV Songbook has no free song numbers."
+                    );
+                }
 
                 entry = new JSONObject();
                 entry.put("number", number);
