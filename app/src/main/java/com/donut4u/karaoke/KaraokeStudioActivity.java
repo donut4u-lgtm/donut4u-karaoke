@@ -935,6 +935,8 @@ public class KaraokeStudioActivity extends Activity {
         }
 
         if (fullscreen) {
+            root.setPadding(0, 0, 0, 0);
+
             if (appTitleView != null) {
                 appTitleView.setVisibility(View.GONE);
             }
@@ -970,12 +972,13 @@ public class KaraokeStudioActivity extends Activity {
                     )
             );
 
-            videoWebView.setLayoutParams(
+            LinearLayout.LayoutParams fullscreenVideoParams =
                     new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             availableHeight
-                    )
-            );
+                    );
+            fullscreenVideoParams.topMargin = 0;
+            videoWebView.setLayoutParams(fullscreenVideoParams);
 
             mainScroll.setVerticalScrollBarEnabled(false);
             mainScroll.post(() -> {
@@ -985,6 +988,10 @@ public class KaraokeStudioActivity extends Activity {
             });
 
         } else {
+            root.setPadding(
+                    dp(16), dp(16), dp(16), dp(16)
+            );
+
             if (appTitleView != null) {
                 appTitleView.setVisibility(View.VISIBLE);
             }
@@ -1009,12 +1016,13 @@ public class KaraokeStudioActivity extends Activity {
 
             playerPanel.setLayoutParams(matchWrap());
 
-            videoWebView.setLayoutParams(
+            LinearLayout.LayoutParams normalVideoParams =
                     new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             dp(280)
-                    )
-            );
+                    );
+            normalVideoParams.topMargin = dp(8);
+            videoWebView.setLayoutParams(normalVideoParams);
 
             mainScroll.setVerticalScrollBarEnabled(true);
         }
