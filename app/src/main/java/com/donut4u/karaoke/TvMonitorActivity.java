@@ -335,7 +335,7 @@ public class TvMonitorActivity extends Activity
                 lyricsView,
                 new ScrollView.LayoutParams(
                         ScrollView.LayoutParams.MATCH_PARENT,
-                        ScrollView.LayoutParams.MATCH_PARENT
+                        ScrollView.LayoutParams.WRAP_CONTENT
                 )
         );
 
@@ -653,6 +653,15 @@ public class TvMonitorActivity extends Activity
         }
 
         currentLyrics = lyrics;
+
+        if (stage == 3) {
+            android.util.Log.d(
+                    "Stage3TvLyrics",
+                    "Phone lyric state received. chars=" + lyrics.length()
+                            + ", activeLine=" + activeLine
+                            + ", offset=" + activeLineOffset
+            );
+        }
 
         if (stage == 3) {
             if (tvMidiLyrics != null && tvMidiLyrics.hasLyrics()) {
@@ -1233,8 +1242,51 @@ public class TvMonitorActivity extends Activity
 
         imageExecutor.execute(() -> {
 
-            Stage3MidiLyrics parsed =
-                    Stage3MidiLyrics.read(midiFile);
+            final Stage3MidiLyrics parsed;
+
+            try {
+                parsed = Stage3MidiLyrics.read(midiFile);
+
+                android.util.Log.i(
+                        "Stage3TvLyrics",
+                        "TV MIDI parsed. transfer=" + parsedTransferId
+                                + ", bytes=" + midiFile.length()
+                                + ", hasLyrics=" + parsed.hasLyrics()
+                );
+
+            } catch (Exception parseError) {
+
+                android.util.Log.e(
+                        "Stage3TvLyrics",
+                        "TV could not parse transferred MIDI lyrics.",
+                        parseError
+                );
+
+                runOnUiThread(() -> {
+
+                    if (!destroyed
+                            && parsedTransferId.equals(currentMidiTransferId)) {
+
+                        if (currentLyrics != null
+                                && !currentLyrics.trim().isEmpty()) {
+
+                            displayHighlightedLyrics(
+                                    currentLyrics,
+                                    currentActiveLine,
+                                    currentActiveLineOffset
+                            );
+
+                        } else if (lyricsView != null) {
+
+                            lyricsView.setText(
+                                    "Stage 3 lyrics could not be read from this MIDI file."
+                            );
+                        }
+                    }
+                });
+
+                return;
+            }
 
             runOnUiThread(() -> {
 
