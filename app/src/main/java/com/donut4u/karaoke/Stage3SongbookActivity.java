@@ -1213,17 +1213,75 @@ public class Stage3SongbookActivity extends Activity {
             return false;
         }
 
-        try {
-            int permissionFlags = flags
-                    & (Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        int permissionFlags = flags
+                & (Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
 
-            if ((permissionFlags
-                    & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+        boolean hasReadGrant =
+                (permissionFlags
+                        & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0;
+
+        /*
+         * Files selected through ACTION_OPEN_DOCUMENT must have a
+         * persistable read grant. SongHub child documents are different:
+         * their parent tree grant was persisted before the folder scan.
+         *
+         * Never save an ordinary document URI after silently losing its
+         * permission, because it would remain visible in the Songbook
+         * but fail later when playback opens the file.
+         */
+        boolean treeDocument = DocumentsContract.isTreeUri(uri);
+
+        if (!hasReadGrant) {
+            Toast.makeText(this,
+                    "Android did not grant read access to: " + fileName,
+                    Toast.LENGTH_LONG).show();
+            return false;
+        }
+
+        if (!treeDocument) {
+            boolean persistableGrant =
+                    (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0;
+
+            if (!persistableGrant) {
+                Toast.makeText(this,
+                        "Android did not provide permanent access to: "
+                                + fileName,
+                        Toast.LENGTH_LONG).show();
+                return false;
+            }
+
+            try {
                 getContentResolver().takePersistableUriPermission(
                         uri, permissionFlags);
+            } catch (Exception e) {
+                android.util.Log.w(
+                        "Stage3Songbook",
+                        "Could not preserve access to " + uri,
+                        e);
+
+                Toast.makeText(this,
+                        "Could not save permanent access to: " + fileName,
+                        Toast.LENGTH_LONG).show();
+                return false;
             }
-        } catch (Exception ignored) {
+
+            boolean savedReadPermission = false;
+
+            for (android.content.UriPermission saved
+                    : getContentResolver().getPersistedUriPermissions()) {
+                if (uri.equals(saved.getUri()) && saved.isReadPermission()) {
+                    savedReadPermission = true;
+                    break;
+                }
+            }
+
+            if (!savedReadPermission) {
+                Toast.makeText(this,
+                        "Android could not keep access to: " + fileName,
+                        Toast.LENGTH_LONG).show();
+                return false;
+            }
         }
 
         songs.add(new Song(
