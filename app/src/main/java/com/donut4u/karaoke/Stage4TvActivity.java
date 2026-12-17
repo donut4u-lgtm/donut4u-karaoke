@@ -1041,10 +1041,32 @@ public class Stage4TvActivity extends Activity {
     private boolean importSong(Uri uri, int flags) {
         if (uri == null) return false;
 
-        String uriString = uri.toString();
+        String sourceUri = uri.toString();
 
-        if (loadedUris.contains(uriString)) {
-            return false;
+        if (sourceUri.trim().isEmpty()) return false;
+
+        // Remember the source URI separately from the private copied file.
+        // Re-importing the same provider item should not create duplicates.
+        try {
+            JSONArray savedSongs = new JSONArray(
+                    preferences.getString(SONGS_KEY, "[]")
+            );
+
+            for (int i = 0; i < savedSongs.length(); i++) {
+                JSONObject item = savedSongs.optJSONObject(i);
+                if (item != null
+                        && sourceUri.equals(
+                                item.optString("sourceUri", "")
+                        )) {
+                    return false;
+                }
+            }
+        } catch (Exception error) {
+            android.util.Log.w(
+                    "Stage4TV",
+                    "Could not check for an existing imported source.",
+                    error
+            );
         }
 
         String fileName = getFileName(uri);
@@ -1059,76 +1081,102 @@ public class Stage4TvActivity extends Activity {
             return false;
         }
 
-        boolean persistableGrant =
-                (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0;
-
-        int permissionFlags = flags
-                & (Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-
-        boolean hasReadGrant =
-                (permissionFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0;
-
-        if (!persistableGrant || !hasReadGrant) {
-            Toast.makeText(
-                    this,
-                    "Android did not provide permanent file access: "
-                            + fileName,
-                    Toast.LENGTH_LONG
-            ).show();
-            return false;
-        }
+        String number = generateNumber();
+        File copiedFile = null;
+        File temporaryFile = null;
 
         try {
-            getContentResolver().takePersistableUriPermission(
-                    uri,
-                    permissionFlags
-            );
-        } catch (Exception e) {
-            android.util.Log.w(
-                    "Stage4TV",
-                    "Could not persist file permission: " + uri,
-                    e
+            File directory = new File(
+                    getFilesDir(),
+                    "stage4_tv_songbook"
             );
 
-            Toast.makeText(
-                    this,
-                    "Could not save access to: " + fileName,
-                    Toast.LENGTH_LONG
-            ).show();
-
-            return false;
-        }
-
-        boolean savedReadPermission = false;
-
-        for (android.content.UriPermission saved
-                : getContentResolver().getPersistedUriPermissions()) {
-            if (uri.equals(saved.getUri()) && saved.isReadPermission()) {
-                savedReadPermission = true;
-                break;
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw new IOException(
+                        "Could not create permanent TV Songbook storage."
+                );
             }
-        }
 
-        if (!savedReadPermission) {
-            Toast.makeText(
-                    this,
-                    "TV could not keep access to: " + fileName,
-                    Toast.LENGTH_LONG
-            ).show();
-            return false;
-        }
+            String safeName = fileName.replaceAll(
+                    "[^A-Za-z0-9._-]",
+                    "_"
+            );
 
-        try {
+            if (safeName.length() > 120) {
+                safeName = safeName.substring(
+                        safeName.length() - 120
+                );
+            }
+
+            if (safeName.trim().isEmpty()) {
+                safeName = "song." + extension;
+            }
+
+            copiedFile = new File(
+                    directory,
+                    number + "_" + safeName
+            );
+
+            temporaryFile = new File(
+                    directory,
+                    number + "_" + safeName + ".partial"
+            );
+
+            if (temporaryFile.exists()) temporaryFile.delete();
+            if (copiedFile.exists()) {
+                throw new IOException(
+                        "The TV Songbook file name already exists."
+                );
+            }
+
+            try (InputStream input =
+                         getContentResolver().openInputStream(uri);
+                 FileOutputStream output =
+                         new FileOutputStream(temporaryFile)) {
+
+                if (input == null) {
+                    throw new IOException(
+                            "Android could not open the selected source file."
+                    );
+                }
+
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+
+                while ((read = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, read);
+                }
+
+                output.flush();
+                output.getFD().sync();
+            }
+
+            if (!temporaryFile.isFile()
+                    || temporaryFile.length() <= 0L) {
+                throw new IOException(
+                        "The selected file is empty or could not be copied."
+                );
+            }
+
+            if (!temporaryFile.renameTo(copiedFile)) {
+                throw new IOException(
+                        "Could not finalize the copied TV Songbook file."
+                );
+            }
+
+            String copiedUri = Uri.fromFile(copiedFile).toString();
+
             JSONArray array = new JSONArray(
                     preferences.getString(SONGS_KEY, "[]")
             );
 
             JSONObject object = new JSONObject();
-            object.put("number", generateNumber());
+            object.put("number", number);
             object.put("title", fileName);
-            object.put("uri", uriString);
+            object.put("uri", copiedUri);
+            object.put("sourceUri", sourceUri);
             object.put("type", getType(extension));
+            object.put("storedBytes", copiedFile.length());
 
             array.put(object);
 
@@ -1137,21 +1185,43 @@ public class Stage4TvActivity extends Activity {
                     .commit();
 
             if (!saved) {
-                Toast.makeText(
-                        this,
-                        "Could not save songbook entry: " + fileName,
-                        Toast.LENGTH_LONG
-                ).show();
+                throw new IOException(
+                        "Could not save the TV Songbook entry."
+                );
             }
 
-            return saved;
+            android.util.Log.i(
+                    "Stage4TV",
+                    "Imported permanent TV Songbook file: "
+                            + fileName
+                            + " bytes="
+                            + copiedFile.length()
+            );
 
-        } catch (Exception e) {
+            return true;
+
+        } catch (Exception error) {
+            if (temporaryFile != null && temporaryFile.exists()) {
+                temporaryFile.delete();
+            }
+
+            if (copiedFile != null && copiedFile.exists()) {
+                copiedFile.delete();
+            }
+
             android.util.Log.e(
                     "Stage4TV",
-                    "Could not save imported TV song.",
-                    e
+                    "Could not permanently import TV song file: " + fileName,
+                    error
             );
+
+            Toast.makeText(
+                    this,
+                    "Could not save " + fileName
+                            + ": " + error.getMessage(),
+                    Toast.LENGTH_LONG
+            ).show();
+
             return false;
         }
     }
