@@ -110,6 +110,12 @@ public class KaraokeStudioActivity extends Activity {
     private LinearLayout searchPanel;
     private LinearLayout playerPanel;
     private LinearLayout activePanel;
+    private LinearLayout playerControls;
+
+    private TextView appTitleView;
+    private TextView appSubtitleView;
+    private TextView playerSectionTitle;
+    private Button playerBackButton;
 
     private ScrollView mainScroll;
 
@@ -187,6 +193,18 @@ public class KaraokeStudioActivity extends Activity {
                 EXTRA_TV_MODE,
                 false
         );
+
+        if (tvMode) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            );
+            getWindow().addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            );
+        }
 
         // TV ONLY must work without a Firebase account.
         // Phone Stage 2 keeps its existing verified-account requirement.
@@ -291,28 +309,28 @@ public class KaraokeStudioActivity extends Activity {
         mainScroll.addView(root);
         setContentView(mainScroll);
 
-        TextView title = text(
+        appTitleView = text(
                 "DONUT4U KARAOKE", 25, ACCENT, true
         );
 
-        title.setGravity(Gravity.CENTER);
-        root.addView(title, matchWrap());
+        appTitleView.setGravity(Gravity.CENTER);
+        root.addView(appTitleView, matchWrap());
 
-        TextView subtitle = text(
+        appSubtitleView = text(
                 tvMode
                         ? "TV KARAOKE PLAYER"
                         : "Find a song. Play. Sing.",
                 15, MUTED, false
         );
 
-        subtitle.setGravity(Gravity.CENTER);
+        appSubtitleView.setGravity(Gravity.CENTER);
 
         LinearLayout.LayoutParams subtitleParams =
                 matchWrap();
 
         subtitleParams.bottomMargin = dp(14);
 
-        root.addView(subtitle, subtitleParams);
+        root.addView(appSubtitleView, subtitleParams);
 
         statusText = text(
                 "Enter a song title or artist to begin.",
@@ -472,7 +490,7 @@ public class KaraokeStudioActivity extends Activity {
 
         activePanel = playerPanel;
 
-        Button backToSearchButton =
+        playerBackButton =
                 button("BACK TO SEARCH RESULTS");
 
         LinearLayout.LayoutParams returnParams =
@@ -482,16 +500,16 @@ public class KaraokeStudioActivity extends Activity {
         returnParams.bottomMargin = dp(8);
 
         playerPanel.addView(
-                backToSearchButton,
+                playerBackButton,
                 returnParams
         );
 
-        backToSearchButton.setOnClickListener(v -> {
+        playerBackButton.setOnClickListener(v -> {
             publishStage2TvState("stop", "back");
             showSearchScreen();
         });
 
-        addSectionTitle("KARAOKE PLAYER");
+        playerSectionTitle = addSectionTitle("KARAOKE PLAYER");
 
         nowPlayingText = text(
                 "No song selected", 16, WHITE, true
@@ -618,29 +636,29 @@ public class KaraokeStudioActivity extends Activity {
 
         playerPanel.addView(videoWebView, videoParams);
 
-        LinearLayout controls = new LinearLayout(this);
-        controls.setOrientation(
+        playerControls = new LinearLayout(this);
+        playerControls.setOrientation(
                 LinearLayout.HORIZONTAL
         );
-        controls.setGravity(Gravity.CENTER);
+        playerControls.setGravity(Gravity.CENTER);
 
         Button playButton = button("PLAY");
         Button pauseButton = button("PAUSE");
         Button stopButton = button("STOP");
 
-        controls.addView(
+        playerControls.addView(
                 playButton, weightedWrap()
         );
 
-        controls.addView(
+        playerControls.addView(
                 pauseButton, weightedWrap()
         );
 
-        controls.addView(
+        playerControls.addView(
                 stopButton, weightedWrap()
         );
 
-        playerPanel.addView(controls, matchWrap());
+        playerPanel.addView(playerControls, matchWrap());
 
         playButton.setOnClickListener(v -> {
 
@@ -867,6 +885,8 @@ public class KaraokeStudioActivity extends Activity {
             return;
         }
 
+        applyTvFullscreenPlayerLayout(false);
+
         searchPanel.setVisibility(View.VISIBLE);
         playerPanel.setVisibility(View.GONE);
 
@@ -889,6 +909,7 @@ public class KaraokeStudioActivity extends Activity {
 
         searchPanel.setVisibility(View.GONE);
         playerPanel.setVisibility(View.VISIBLE);
+        applyTvFullscreenPlayerLayout(tvMode);
 
         if (mainScroll != null) {
             mainScroll.post(() -> {
@@ -896,6 +917,106 @@ public class KaraokeStudioActivity extends Activity {
                     mainScroll.scrollTo(0, 0);
                 }
             });
+        }
+    }
+
+    /**
+     * Stage 2 TV ONLY playback uses the full TV display.
+     * Phone layout remains unchanged, and Android TV Back returns
+     * to the search list.
+     */
+    private void applyTvFullscreenPlayerLayout(boolean fullscreen) {
+        if (!tvMode
+                || mainScroll == null
+                || root == null
+                || playerPanel == null
+                || videoWebView == null) {
+            return;
+        }
+
+        if (fullscreen) {
+            if (appTitleView != null) {
+                appTitleView.setVisibility(View.GONE);
+            }
+            if (appSubtitleView != null) {
+                appSubtitleView.setVisibility(View.GONE);
+            }
+            if (statusText != null) {
+                statusText.setVisibility(View.GONE);
+            }
+            if (playerBackButton != null) {
+                playerBackButton.setVisibility(View.GONE);
+            }
+            if (playerSectionTitle != null) {
+                playerSectionTitle.setVisibility(View.GONE);
+            }
+            if (nowPlayingText != null) {
+                nowPlayingText.setVisibility(View.GONE);
+            }
+            if (playerControls != null) {
+                playerControls.setVisibility(View.GONE);
+            }
+
+            int availableHeight = mainScroll.getHeight();
+            if (availableHeight <= 0) {
+                availableHeight = getResources()
+                        .getDisplayMetrics().heightPixels;
+            }
+
+            playerPanel.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            availableHeight
+                    )
+            );
+
+            videoWebView.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            availableHeight
+                    )
+            );
+
+            mainScroll.setVerticalScrollBarEnabled(false);
+            mainScroll.post(() -> {
+                if (!activityDestroyed && mainScroll != null) {
+                    mainScroll.scrollTo(0, 0);
+                }
+            });
+
+        } else {
+            if (appTitleView != null) {
+                appTitleView.setVisibility(View.VISIBLE);
+            }
+            if (appSubtitleView != null) {
+                appSubtitleView.setVisibility(View.VISIBLE);
+            }
+            if (statusText != null) {
+                statusText.setVisibility(View.VISIBLE);
+            }
+            if (playerBackButton != null) {
+                playerBackButton.setVisibility(View.VISIBLE);
+            }
+            if (playerSectionTitle != null) {
+                playerSectionTitle.setVisibility(View.VISIBLE);
+            }
+            if (nowPlayingText != null) {
+                nowPlayingText.setVisibility(View.VISIBLE);
+            }
+            if (playerControls != null) {
+                playerControls.setVisibility(View.VISIBLE);
+            }
+
+            playerPanel.setLayoutParams(matchWrap());
+
+            videoWebView.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(280)
+                    )
+            );
+
+            mainScroll.setVerticalScrollBarEnabled(true);
         }
     }
 
@@ -1796,7 +1917,7 @@ public class KaraokeStudioActivity extends Activity {
     // SEARCH
     // ------------------------------------------------
 
-    private void addSectionTitle(String label) {
+    private TextView addSectionTitle(String label) {
 
         TextView heading =
                 text(label, 17, ACCENT, true);
@@ -1808,6 +1929,7 @@ public class KaraokeStudioActivity extends Activity {
         params.bottomMargin = dp(8);
 
         activePanel.addView(heading, params);
+        return heading;
     }
 
     private void searchSongs() {
