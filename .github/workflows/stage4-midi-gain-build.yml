@@ -1,5 +1,5 @@
 
-name: Stage 4 - MIDI Gain 1.0 and TV Build Verification
+name: Stage 4 - MIDI Gain 1.0 Single APK Build
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build MIDI Gain 1.0, Signed APK and TV APK
+    name: Build One Signed Donut4U APK for Phone and Android TV
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -495,98 +495,6 @@ jobs:
         with:
           name: stage4-midi-gain-10-verified-aar
           path: app/libs/fluidsynth-kmp-release.aar
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Build Donut4U TV test APK
-        env:
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-          GRADLE_OPTS: -Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          test -n "$YOUTUBE_API_KEY"
-          test -s app/libs/fluidsynth-kmp-release.aar
-          test -s app/src/main/assets/GeneralUser-GS.sf2
-
-          gradle assembleDebug \
-            --no-daemon \
-            --stacktrace \
-            --console=plain
-
-          test -s app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Verify TV test APK package and version
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-
-          test -s "$APK"
-
-          BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.donut4u.karaoke'"
-          echo "$BADGING" | grep -F "versionCode='26'"
-          echo "$BADGING" | grep -F "versionName='1.0.26'"
-          echo "$BADGING" | grep -F "sdkVersion:'24'"
-
-          unzip -t "$APK"
-
-      - name: Verify TV APK 16 KB alignment
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          NDK="$ANDROID_HOME/ndk/30.0.16248370"
-          READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
-
-          test -s "$APK"
-
-          rm -rf tv-apk-check
-          mkdir -p tv-apk-check
-          unzip -q "$APK" 'lib/*' -d tv-apk-check
-
-          for ABI in arm64-v8a x86_64; do
-            DIR="tv-apk-check/lib/$ABI"
-            test -d "$DIR"
-
-            mapfile -t LIBS < <(find "$DIR" -type f -name '*.so' | sort)
-            test "${#LIBS[@]}" -gt 0
-
-            for LIB in "${LIBS[@]}"; do
-              FOUND=0
-
-              while IFS= read -r LINE; do
-                [[ "$LINE" == *" LOAD "* || "$LINE" == LOAD* ]] || continue
-
-                FOUND=1
-                ALIGN="${LINE##* }"
-                [[ "$ALIGN" =~ ^0x[0-9a-fA-F]+$ ]]
-
-                VALUE=$((16#${ALIGN#0x}))
-                if (( VALUE < 16384 )); then
-                  echo "FAIL: $LIB alignment is $ALIGN"
-                  exit 1
-                fi
-              done < <("$READELF" -lW "$LIB")
-
-              test "$FOUND" -eq 1
-              echo "PASS: $ABI $(basename "$LIB")"
-            done
-          done
-
-          "$ZIPALIGN" -v -c -P 16 4 "$APK"
-
-      - name: Upload verified TV test APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: stage4-tv-midi-gain-10-16kb-verified-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
