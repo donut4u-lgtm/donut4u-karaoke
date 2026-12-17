@@ -1877,7 +1877,7 @@ public class Stage4TvActivity extends Activity {
     protected void onResume() {
         super.onResume();
 
-        if (adapter != null) {
+        if (adapter != null && !importInProgress) {
             loadSongs();
             adapter.notifyDataSetChanged();
             updateCount();
