@@ -1554,6 +1554,17 @@ public class Stage4TvPlayerActivity extends Activity {
             );
         }
 
+        if (stagedMediaFile != null && stagedMediaFile.exists()) {
+            if (!stagedMediaFile.delete()) {
+                android.util.Log.w(
+                        "Stage4TVPlayer",
+                        "Could not remove temporary media file: "
+                                + stagedMediaFile.getName()
+                );
+            }
+            stagedMediaFile = null;
+        }
+
         super.onDestroy();
     }
 }
