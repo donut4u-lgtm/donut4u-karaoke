@@ -1164,7 +1164,7 @@ public class Stage4TvPlayerActivity extends Activity {
             String failure = null;
 
             Pattern timestampPattern = Pattern.compile(
-                    "\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]"
+                    "\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]"
             );
 
             try {
