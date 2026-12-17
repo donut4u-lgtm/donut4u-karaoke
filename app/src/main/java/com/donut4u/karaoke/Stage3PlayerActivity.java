@@ -153,9 +153,11 @@ public class Stage3PlayerActivity extends Activity {
             }
 
             String singer = "";
+            String composer = "";
 
             if (currentMidiLyrics != null) {
                 singer = currentMidiLyrics.getSinger();
+                composer = currentMidiLyrics.getComposer();
             }
 
             if ((singer == null || singer.trim().isEmpty())
@@ -166,6 +168,10 @@ public class Stage3PlayerActivity extends Activity {
 
             if (singer == null) {
                 singer = "";
+            }
+
+            if (composer == null) {
+                composer = "";
             }
 
             String lyrics = "";
@@ -202,7 +208,7 @@ public class Stage3PlayerActivity extends Activity {
             state.put("songTitle", title);
             state.put("title", title);
             state.put("singer", singer);
-            state.put("composer", "");
+            state.put("composer", composer);
             state.put("lyrics", lyrics);
             state.put("lyricText", lyrics);
             state.put("playback",
