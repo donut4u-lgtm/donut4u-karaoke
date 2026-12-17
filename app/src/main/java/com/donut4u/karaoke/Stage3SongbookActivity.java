@@ -86,7 +86,9 @@ public class Stage3SongbookActivity extends Activity {
 
         tvMode = getIntent().getBooleanExtra(EXTRA_TV_MODE, false);
 
-        Stage3SongQueue.initialize(this);
+        if (!tvMode) {
+            Stage3SongQueue.initialize(this);
+        }
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         loadSongs();
@@ -1822,63 +1824,17 @@ public class Stage3SongbookActivity extends Activity {
             return "";
         }
 
-        String wanted = normalizeLyricsName(mediaSong.title);
+        // Use the same validated title-and-filename matcher as the
+        // phone Stage 3 player so TV-only playback can find the same
+        // matching LRC file.
+        Stage3LrcMatcher.Match match =
+                Stage3LrcMatcher.findMatchingLyrics(
+                        this,
+                        mediaSong.title,
+                        mediaSong.uri
+                );
 
-        if (wanted.isEmpty()) {
-            return "";
-        }
-
-        String exactMatch = "";
-        String partialMatch = "";
-        int partialMatches = 0;
-
-        for (Song candidate : songs) {
-            if (candidate == null
-                    || candidate.uri == null
-                    || candidate.uri.trim().isEmpty()) {
-                continue;
-            }
-
-            boolean lyricsType =
-                    "LYRICS".equalsIgnoreCase(candidate.type)
-                            || candidate.title.toLowerCase(Locale.ROOT)
-                            .endsWith(".lrc");
-
-            if (!lyricsType) {
-                continue;
-            }
-
-            String candidateName =
-                    normalizeLyricsName(candidate.title);
-
-            if (candidateName.isEmpty()) {
-                continue;
-            }
-
-            if (wanted.equals(candidateName)) {
-                exactMatch = candidate.uri;
-                break;
-            }
-
-            if (candidateName.length() >= 5
-                    && wanted.length() >= 5
-                    && (wanted.contains(candidateName)
-                    || candidateName.contains(wanted))) {
-                partialMatch = candidate.uri;
-                partialMatches++;
-            }
-        }
-
-        if (!exactMatch.isEmpty()) {
-            return exactMatch;
-        }
-
-        // Use a partial match only when it is unique.
-        if (partialMatches == 1) {
-            return partialMatch;
-        }
-
-        return "";
+        return match == null ? "" : match.uri;
     }
 
     // ------------------------------------------------
@@ -1897,45 +1853,22 @@ public class Stage3SongbookActivity extends Activity {
         try {
             Uri selectedUri = Uri.parse(song.uri);
 
-            /*
-             * TV-only playback uses the dedicated TV player.
-             * This keeps the TV playback Activity separate from the
-             * phone Stage 3 player and returns to this Songbook when
-             * the TV player is closed.
-             *
-             * SongHub MIDI keeps its existing Stage 3 route because
-             * that route performs the indexed-blob extraction.
-             */
-            if (tvMode
-                    && !"songhub-midi".equalsIgnoreCase(
-                    selectedUri.getScheme())) {
+            if (tvMode) {
+                String lrcUri = findMatchingLyricsUri(song);
 
-                Intent tvIntent = new Intent(
-                        Stage3SongbookActivity.this,
-                        Stage4TvPlayerActivity.class);
-
-                tvIntent.putExtra(
-                        "stage4_song_title",
-                        song.title);
-
-                tvIntent.putExtra(
-                        "stage4_song_uri",
-                        song.uri);
-
-                tvIntent.putExtra(
-                        "stage4_song_type",
-                        song.type);
-
-                tvIntent.putExtra(
-                        "stage4_song_lrc_uri",
-                        findMatchingLyricsUri(song));
-
-                startActivity(tvIntent);
+                // All TV-only Stage 3 selections use the dedicated TV
+                // player. SongHub MIDI is extracted first and must not
+                // fall through to the phone player or its queue handoff.
+                if ("songhub-midi".equalsIgnoreCase(selectedUri.getScheme())) {
+                    playSongHubMidiOnTv(song, lrcUri);
+                } else {
+                    launchTvSongPlayer(song, song.uri, lrcUri);
+                }
                 return;
             }
 
+            // The phone player retains its existing internal handoff.
             Stage3SongQueue.initialize(this);
-
             Stage3SongQueue.setNowPlaying(
                     new Stage3SongQueue.QueuedSong(
                             song.number,
@@ -1946,9 +1879,7 @@ public class Stage3SongbookActivity extends Activity {
             Intent intent = new Intent(
                     Stage3SongbookActivity.this,
                     Stage3PlayerActivity.class);
-
-            intent.putExtra(EXTRA_TV_MODE, tvMode);
-
+            intent.putExtra(EXTRA_TV_MODE, false);
             startActivity(intent);
 
         } catch (Exception e) {
@@ -1956,7 +1887,6 @@ public class Stage3SongbookActivity extends Activity {
                     "Stage3Songbook",
                     "Could not launch built-in player.",
                     e);
-
             Toast.makeText(
                     Stage3SongbookActivity.this,
                     "Could not open Stage 3. "
@@ -1965,6 +1895,194 @@ public class Stage3SongbookActivity extends Activity {
                             : e.getMessage()),
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void launchTvSongPlayer(
+            Song song,
+            String playableUri,
+            String lrcUri) {
+        if (activityDestroyed || song == null) {
+            return;
+        }
+
+        Intent intent = new Intent(
+                Stage3SongbookActivity.this,
+                Stage4TvPlayerActivity.class);
+        intent.putExtra("stage4_song_title", song.title);
+        intent.putExtra("stage4_song_uri", playableUri);
+        intent.putExtra("stage4_song_type", "MIDI/KAR");
+        intent.putExtra("stage4_song_lrc_uri", lrcUri == null ? "" : lrcUri);
+        startActivity(intent);
+    }
+
+    private void playSongHubMidiOnTv(Song song, String lrcUri) {
+        Toast.makeText(
+                this,
+                "Preparing MIDI song for TV...",
+                Toast.LENGTH_SHORT).show();
+
+        Thread worker = new Thread(() -> {
+            try {
+                java.io.File midiFile = extractSongHubRawMidiForTv(
+                        song.uri,
+                        song.number
+                );
+                String playableUri = midiFile.toURI().toString();
+
+                runOnUiThread(() -> {
+                    if (!activityDestroyed && !isFinishing()) {
+                        launchTvSongPlayer(song, playableUri, lrcUri);
+                    }
+                });
+            } catch (Exception error) {
+                android.util.Log.e(
+                        "Stage3Songbook",
+                        "Could not prepare SongHub MIDI for TV.",
+                        error
+                );
+                runOnUiThread(() -> {
+                    if (!activityDestroyed && !isFinishing()) {
+                        String message = error.getMessage();
+                        Toast.makeText(
+                                Stage3SongbookActivity.this,
+                                message == null || message.trim().isEmpty()
+                                        ? "Could not prepare this SongHub MIDI song."
+                                        : message,
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "Stage3-TV-SongHub-MIDI");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private java.io.File extractSongHubRawMidiForTv(
+            String songUri,
+            String songNumber) throws java.io.IOException {
+
+        Uri songHubUri = Uri.parse(songUri);
+        String blobString = songHubUri.getQueryParameter("blob");
+        String offsetString = songHubUri.getQueryParameter("offset");
+        String lengthString = songHubUri.getQueryParameter("length");
+
+        if (blobString == null || offsetString == null
+                || lengthString == null || blobString.trim().isEmpty()) {
+            throw new java.io.IOException(
+                    "This SongHub entry has no linked blob file. Reconnect the SongHub library.");
+        }
+
+        final long byteOffset;
+        final long byteLength;
+        try {
+            long sectorOffset = Long.parseLong(offsetString);
+            long sectorLength = Long.parseLong(lengthString);
+            if (sectorOffset < 0 || sectorLength <= 0) {
+                throw new NumberFormatException("Invalid range");
+            }
+            byteOffset = Math.multiplyExact(sectorOffset, 2048L);
+            byteLength = Math.multiplyExact(sectorLength, 2048L);
+        } catch (Exception error) {
+            throw new java.io.IOException(
+                    "Invalid SongHub MIDI data range.", error);
+        }
+
+        if (byteLength <= 0 || byteLength > 64L * 1024L * 1024L) {
+            throw new java.io.IOException(
+                    "SongHub MIDI data exceeds the 64 MB supported limit.");
+        }
+
+        Uri blobUri = Uri.parse(blobString);
+        if (!"content".equalsIgnoreCase(blobUri.getScheme())) {
+            throw new java.io.IOException("Unsupported SongHub blob location.");
+        }
+
+        java.io.File directory = new java.io.File(
+                getCacheDir(), "stage3_songhub_tv");
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new java.io.IOException(
+                    "Cannot create the SongHub MIDI cache folder.");
+        }
+
+        String safeNumber = songNumber == null
+                ? "song"
+                : songNumber.replaceAll("[^A-Za-z0-9_-]", "_");
+        if (safeNumber.isEmpty()) safeNumber = "song";
+
+        java.io.File destination = new java.io.File(
+                directory, safeNumber + ".mid");
+        java.io.File temporary = new java.io.File(
+                directory, safeNumber + ".tmp");
+        if (temporary.exists()) temporary.delete();
+
+        try (InputStream input = getContentResolver().openInputStream(blobUri)) {
+            if (input == null) {
+                throw new java.io.IOException("Cannot open the SongHub blob file.");
+            }
+
+            long skipRemaining = byteOffset;
+            while (skipRemaining > 0) {
+                long skipped = input.skip(skipRemaining);
+                if (skipped <= 0) {
+                    if (input.read() == -1) {
+                        throw new java.io.IOException(
+                                "The SongHub blob ended before the indexed MIDI song.");
+                    }
+                    skipped = 1;
+                }
+                skipRemaining -= skipped;
+            }
+
+            try (java.io.FileOutputStream output =
+                         new java.io.FileOutputStream(temporary)) {
+                byte[] buffer = new byte[8192];
+                long remaining = byteLength;
+                while (remaining > 0) {
+                    int read = input.read(
+                            buffer, 0,
+                            (int) Math.min(buffer.length, remaining));
+                    if (read == -1) break;
+                    output.write(buffer, 0, read);
+                    remaining -= read;
+                }
+                if (remaining != 0) {
+                    throw new java.io.IOException(
+                            "The SongHub blob ended before the indexed MIDI song.");
+                }
+                output.flush();
+                output.getFD().sync();
+            }
+        } catch (Exception error) {
+            temporary.delete();
+            if (error instanceof java.io.IOException) {
+                throw (java.io.IOException) error;
+            }
+            throw new java.io.IOException(
+                    "Could not read the SongHub MIDI data range.", error);
+        }
+
+        byte[] header = new byte[4];
+        try (InputStream check = new java.io.FileInputStream(temporary)) {
+            if (temporary.length() < 14 || check.read(header) != 4
+                    || header[0] != 'M' || header[1] != 'T'
+                    || header[2] != 'h' || header[3] != 'd') {
+                temporary.delete();
+                throw new java.io.IOException(
+                        "The selected SongHub data is not a standard MIDI file.");
+            }
+        }
+
+        if (destination.exists() && !destination.delete()) {
+            temporary.delete();
+            throw new java.io.IOException(
+                    "Cannot replace the cached SongHub MIDI file.");
+        }
+        if (!temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new java.io.IOException(
+                    "Cannot save the cached SongHub MIDI file.");
+        }
+        return destination;
     }
 
     // ------------------------------------------------
@@ -1979,7 +2097,9 @@ public class Stage3SongbookActivity extends Activity {
                 && songList != null
                 && searchInput != null) {
 
-            Stage3SongQueue.initialize(this);
+            if (!tvMode) {
+                Stage3SongQueue.initialize(this);
+            }
 
             loadSongs();
             renderSongs(searchInput.getText().toString());
