@@ -1484,10 +1484,11 @@ public class TvMonitorActivity extends Activity
 
         String html;
 
-        if (currentStage == 1) {
+        if (currentStage == 1 || currentStage == 2) {
 
-            // Stage 1 only: use the same YouTube IFrame API
-            // playback identity and startup method as Stage1TvActivity.
+            // Stage 1 and Stage 2 use the full-size YouTube IFrame API
+            // player. This avoids the legacy fixed-size iframe rendering
+            // that was shrinking Stage 2 on the connected TV display.
 
             html =
                     "<!DOCTYPE html>"
