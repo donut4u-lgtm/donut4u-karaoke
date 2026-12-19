@@ -1219,6 +1219,23 @@ public class Stage4TvPlayerActivity extends Activity {
                         }
                     };
 
+                } else if ("file".equalsIgnoreCase(scheme)) {
+                    String localPath = uri.getPath();
+                    if (localPath == null || localPath.trim().isEmpty()) {
+                        throw new IOException(
+                                "The linked local LRC file has no readable path."
+                        );
+                    }
+
+                    File localLyrics = new File(localPath);
+                    if (!localLyrics.isFile() || !localLyrics.canRead()) {
+                        throw new IOException(
+                                "The linked local LRC file cannot be read."
+                        );
+                    }
+
+                    input = new java.io.FileInputStream(localLyrics);
+
                 } else {
                     input = getContentResolver().openInputStream(uri);
                 }
