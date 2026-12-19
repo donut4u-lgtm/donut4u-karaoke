@@ -195,9 +195,26 @@ public final class Stage3LrcMatcher {
 
         try {
             Uri uri = Uri.parse(uriText);
+            String scheme = uri.getScheme();
 
-            try (InputStream input =
-                         context.getContentResolver().openInputStream(uri)) {
+            InputStream source;
+            if ("file".equalsIgnoreCase(scheme)) {
+                String localPath = uri.getPath();
+                if (localPath == null || localPath.trim().isEmpty()) {
+                    return null;
+                }
+
+                java.io.File localFile = new java.io.File(localPath);
+                if (!localFile.isFile() || !localFile.canRead()) {
+                    return null;
+                }
+
+                source = new java.io.FileInputStream(localFile);
+            } else {
+                source = context.getContentResolver().openInputStream(uri);
+            }
+
+            try (InputStream input = source) {
 
                 if (input == null) {
                     return null;
