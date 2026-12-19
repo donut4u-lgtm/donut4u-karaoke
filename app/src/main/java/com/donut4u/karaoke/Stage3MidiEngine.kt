@@ -1181,10 +1181,34 @@ class Stage3MidiEngine private constructor(
         destination.delete()
         temporary.delete()
 
-        val input = context.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException(
-                "Cannot read the selected file. Import it again."
-            )
+        // Songbook imports are stored as private file:// URIs. Android's
+        // ContentResolver is intended for content/resource providers and can
+        // throw UnsupportedOperationException for a file-backed URI on some
+        // TV builds. Open local files directly; retain ContentResolver for
+        // content:// and other provider-backed sources.
+        val input = when (scheme) {
+            "file" -> {
+                val localFile = uri.path?.let { File(it) }
+                    ?: throw IllegalStateException(
+                        "The selected local file has no readable path."
+                    )
+
+                if (!localFile.isFile || !localFile.canRead()) {
+                    throw IllegalStateException(
+                        "Cannot read the selected local file. Import it again."
+                    )
+                }
+
+                localFile.inputStream()
+            }
+
+            else -> {
+                context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException(
+                        "Cannot read the selected file. Import it again."
+                    )
+            }
+        }
 
         try {
 
