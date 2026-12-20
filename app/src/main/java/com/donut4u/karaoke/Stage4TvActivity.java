@@ -150,6 +150,7 @@ public class Stage4TvActivity extends Activity {
         loadSongs();
         buildScreen();
         registerPhoneControl();
+        saveStage3FilesIntoStage4();
     }
 
     private int dp(float value) {
@@ -157,6 +158,120 @@ public class Stage4TvActivity extends Activity {
                 value * getResources()
                         .getDisplayMetrics().density + 0.5f
         );
+    }
+
+    /*
+     * Stage 3 and Stage 4 are separate songbooks. When Stage 4 opens,
+     * copy accessible local Stage 3 media into Stage 4's private storage.
+     * Stage 4 then plays its own durable file:// copy rather than depending
+     * on the original document-provider URI remaining available.
+     *
+     * SongHub virtual MIDI and network URLs are left in the Stage 3 list;
+     * they need their own source-specific download/extraction path.
+     */
+    private void saveStage3FilesIntoStage4() {
+        if (activityDestroyed || importInProgress) {
+            return;
+        }
+
+        final String stage3Json = stage3Preferences.getString(
+                SONGS_KEY, "[]"
+        );
+
+        importInProgress = true;
+
+        try {
+            importExecutor.execute(() -> {
+                int saved = 0;
+                int skipped = 0;
+
+                try {
+                    JSONArray stage3Array = new JSONArray(stage3Json);
+
+                    for (int i = 0; i < stage3Array.length(); i++) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+
+                        JSONObject item = stage3Array.optJSONObject(i);
+                        if (item == null) {
+                            skipped++;
+                            continue;
+                        }
+
+                        String source = item.optString("uri", "").trim();
+                        String type = item.optString("type", "").trim();
+                        String title = item.optString("title", "").trim();
+
+                        if (source.isEmpty()
+                                || !isPlayableEntry(title, type, source)) {
+                            continue;
+                        }
+
+                        Uri uri = Uri.parse(source);
+                        String scheme = uri.getScheme();
+
+                        if (!"content".equalsIgnoreCase(scheme)
+                                && !"file".equalsIgnoreCase(scheme)) {
+                            // SongHub MIDI and web media remain accessible
+                            // through their existing Stage 3 source handlers.
+                            skipped++;
+                            continue;
+                        }
+
+                        if (importSong(uri, 0)) {
+                            saved++;
+                        }
+                    }
+                } catch (Exception error) {
+                    android.util.Log.e(
+                            "Stage4TV",
+                            "Could not transfer Stage 3 songs into Stage 4.",
+                            error
+                    );
+                }
+
+                final int savedCount = saved;
+                final int skippedCount = skipped;
+
+                mainHandler.post(() -> {
+                    importInProgress = false;
+
+                    if (activityDestroyed) {
+                        return;
+                    }
+
+                    loadSongs();
+
+                    if (adapter != null) {
+                        adapter.notifyDataSetChanged();
+                    }
+
+                    updateCount();
+
+                    if (savedCount > 0) {
+                        Toast.makeText(
+                                Stage4TvActivity.this,
+                                savedCount + " Stage 3 song(s) copied into permanent Stage 4 storage.",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    }
+
+                    android.util.Log.i(
+                            "Stage4TV",
+                            "Stage 3 to Stage 4 transfer complete. saved="
+                                    + savedCount + " skipped=" + skippedCount
+                    );
+                });
+            });
+        } catch (Exception error) {
+            importInProgress = false;
+            android.util.Log.e(
+                    "Stage4TV",
+                    "Could not start Stage 3 to Stage 4 transfer.",
+                    error
+            );
+        }
     }
 
     private void loadSongs() {
@@ -204,6 +319,13 @@ public class Stage4TvActivity extends Activity {
                 String title = object.optString("title", "").trim();
                 String uriString = object.optString("uri", "").trim();
                 String type = object.optString("type", "AUDIO").trim();
+                String sourceUri = object.optString("sourceUri", "").trim();
+
+                // A Stage 4 private copy replaces its Stage 3 source entry
+                // in the visible list, preventing duplicate song cards.
+                if (!fromStage3 && !sourceUri.isEmpty()) {
+                    loadedUris.add(sourceUri);
+                }
 
                 if (number.isEmpty()
                         || title.isEmpty()
@@ -1128,8 +1250,7 @@ public class Stage4TvActivity extends Activity {
 
         String sourceUri = uri.toString();
 
-        if (sourceUri.trim().isEmpty()
-                || loadedUris.contains(sourceUri)) {
+        if (sourceUri.trim().isEmpty()) {
             return false;
         }
 
