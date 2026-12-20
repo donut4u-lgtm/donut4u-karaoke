@@ -137,7 +137,7 @@ public class Stage3MediaFireActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("DONUT4U KARAOKE");
         title.setTextColor(Color.rgb(80, 255, 150));
-        title.setTextSize(23);
+        title.setTextSize(tvMode ? 30 : 23);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
 
@@ -147,7 +147,7 @@ public class Stage3MediaFireActivity extends Activity {
         TextView subtitle = new TextView(this);
         subtitle.setText("STAGE 3 • MEDIAFIRE MIDI/KAR SONGBOOK");
         subtitle.setTextColor(Color.WHITE);
-        subtitle.setTextSize(12);
+        subtitle.setTextSize(tvMode ? 18 : 12);
         subtitle.setGravity(Gravity.CENTER);
 
         root.addView(subtitle,
@@ -162,7 +162,7 @@ public class Stage3MediaFireActivity extends Activity {
         searchInput.setHint("Search song title...");
         searchInput.setHintTextColor(Color.LTGRAY);
         searchInput.setTextColor(Color.WHITE);
-        searchInput.setTextSize(15);
+        searchInput.setTextSize(tvMode ? 23 : 15);
         searchInput.setPadding(dp(12), 0, dp(12), 0);
         searchInput.setBackgroundColor(Color.rgb(35, 48, 40));
 
@@ -186,7 +186,7 @@ public class Stage3MediaFireActivity extends Activity {
 
         status = new TextView(this);
         status.setTextColor(Color.rgb(150, 255, 180));
-        status.setTextSize(12);
+        status.setTextSize(tvMode ? 17 : 12);
         status.setPadding(dp(4), dp(7), dp(4), dp(5));
         status.setText("Ready to load MediaFire songs.");
 
@@ -194,7 +194,7 @@ public class Stage3MediaFireActivity extends Activity {
 
         countLabel = new TextView(this);
         countLabel.setTextColor(Color.WHITE);
-        countLabel.setTextSize(12);
+        countLabel.setTextSize(tvMode ? 17 : 12);
         countLabel.setPadding(dp(4), dp(4), dp(4), dp(8));
 
         root.addView(countLabel);
@@ -953,7 +953,11 @@ public class Stage3MediaFireActivity extends Activity {
 
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            card.setPadding(
+                    dp(tvMode ? 22 : 12),
+                    dp(tvMode ? 18 : 10),
+                    dp(tvMode ? 22 : 12),
+                    dp(tvMode ? 18 : 10));
             card.setBackgroundColor(Color.rgb(25, 39, 30));
 
             LinearLayout.LayoutParams cardParams =
@@ -965,7 +969,7 @@ public class Stage3MediaFireActivity extends Activity {
             TextView name = new TextView(this);
             name.setText(song.title);
             name.setTextColor(Color.WHITE);
-            name.setTextSize(15);
+            name.setTextSize(tvMode ? 25 : 15);
             name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
 
             card.addView(name);
@@ -973,7 +977,7 @@ public class Stage3MediaFireActivity extends Activity {
             TextView type = new TextView(this);
             type.setText("MEDIAFIRE • MIDI/KAR");
             type.setTextColor(Color.rgb(100, 255, 160));
-            type.setTextSize(11);
+            type.setTextSize(tvMode ? 16 : 11);
             type.setPadding(0, dp(4), 0, dp(7));
 
             card.addView(type);
@@ -985,7 +989,7 @@ public class Stage3MediaFireActivity extends Activity {
                     startDownload(song));
 
             card.addView(download,
-                    new LinearLayout.LayoutParams(-1, dp(44)));
+                    new LinearLayout.LayoutParams(-1, dp(tvMode ? 60 : 44)));
         }
 
         if (countLabel != null) {
