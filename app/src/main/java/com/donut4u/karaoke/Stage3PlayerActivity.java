@@ -641,6 +641,7 @@ public class Stage3PlayerActivity extends Activity {
     private boolean userSeeking;
     private boolean updatingSeekBar;
     private boolean returningToSongbook;
+    private boolean televisionLayout;
 
     private long midiDurationTicks;
 
@@ -690,6 +691,10 @@ public class Stage3PlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         markPlayerLaunchCheckpoint("01_ACTIVITY_CREATED");
+
+        televisionLayout = getPackageManager().hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_LEANBACK
+        );
 
         try {
             Stage3SongQueue.initialize(this);
@@ -768,7 +773,11 @@ public class Stage3PlayerActivity extends Activity {
 
         overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.VERTICAL);
-        overlay.setGravity(Gravity.CENTER);
+        overlay.setGravity(
+                televisionLayout
+                        ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                        : Gravity.CENTER
+        );
         overlay.setPadding(
                 dp(14), dp(8), dp(14), dp(8));
 
@@ -906,15 +915,32 @@ public class Stage3PlayerActivity extends Activity {
         FrameLayout adHolder = new FrameLayout(this);
         adHolder.setBackgroundColor(DARK_GREEN);
 
-        root.addView(
-                adHolder,
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(250)));
+        if (televisionLayout) {
+            // TV-only Stage 3 uses the complete screen for playback.
+            // Do not reserve the phone MREC ad slot on a television.
+            adHolder.setVisibility(View.GONE);
+            root.addView(
+                    adHolder,
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            0
+                    )
+            );
+        } else {
+            root.addView(
+                    adHolder,
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(250)
+                    )
+            );
+        }
 
         setContentView(root);
 
-        loadStage3Ad(adHolder);
+        if (!televisionLayout) {
+            loadStage3Ad(adHolder);
+        }
 
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -1087,6 +1113,10 @@ public class Stage3PlayerActivity extends Activity {
         microphoneRow.setPadding(
                 dp(4), dp(2), dp(4), dp(2));
 
+        if (televisionLayout) {
+            microphoneRow.setVisibility(View.GONE);
+        }
+
         microphoneStatusLabel = new TextView(this);
         microphoneStatusLabel.setText(
                 "MIC OFF — singer monitor");
@@ -1137,6 +1167,10 @@ public class Stage3PlayerActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         dp(38)));
 
+        if (televisionLayout) {
+            scoreLabel.setVisibility(View.GONE);
+        }
+
         backgroundButton = createControlButton("BACKGROUND");
         backgroundButton.setTextSize(14);
         backgroundButton.setOnClickListener(v -> showBackgroundMenu());
@@ -1146,6 +1180,10 @@ public class Stage3PlayerActivity extends Activity {
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         dp(46)));
+
+        if (televisionLayout) {
+            backgroundButton.setVisibility(View.GONE);
+        }
 
         backButton = new TextView(this);
         backButton.setText("←  BACK TO SONGBOOK");
