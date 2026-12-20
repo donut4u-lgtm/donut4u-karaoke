@@ -500,9 +500,9 @@ public class Stage4TvPlayerActivity extends Activity {
         StateListDrawable states = new StateListDrawable();
 
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(Color.rgb(24, 75, 53));
+        focused.setColor(Color.rgb(5, 12, 9));
         focused.setCornerRadius(dp(10));
-        focused.setStroke(dp(3), GREEN);
+        focused.setStroke(dp(4), GREEN);
 
         GradientDrawable pressed = new GradientDrawable();
         pressed.setColor(Color.rgb(35, 95, 65));
