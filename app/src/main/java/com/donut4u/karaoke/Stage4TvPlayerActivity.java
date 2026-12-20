@@ -356,7 +356,8 @@ public class Stage4TvPlayerActivity extends Activity {
         );
 
         videoTexture = new TextureView(this);
-        videoTexture.setBackgroundColor(Color.BLACK);
+        // TextureView does not support background drawables. The root
+        // already supplies the dark background behind this video surface.
 
         LinearLayout.LayoutParams videoParams =
                 new LinearLayout.LayoutParams(-1, dp(105));
