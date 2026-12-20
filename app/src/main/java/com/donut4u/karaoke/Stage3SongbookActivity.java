@@ -1671,6 +1671,20 @@ public class Stage3SongbookActivity extends Activity {
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
         card.setBackgroundColor(Color.rgb(25, 39, 30));
 
+        // On TV, make the entire song result a selectable remote target.
+        // Users should not have to navigate into the small PLAY button.
+        if (tvMode && !catalog
+                && !"SOUNDFONT".equalsIgnoreCase(song.type)
+                && !"LYRICS".equalsIgnoreCase(song.type)
+                && !song.title.toLowerCase(Locale.ROOT).endsWith(".sf2")
+                && !song.title.toLowerCase(Locale.ROOT).endsWith(".lrc")) {
+            card.setFocusable(true);
+            card.setFocusableInTouchMode(true);
+            card.setClickable(true);
+            card.setBackground(createTvSongCardBackground());
+            card.setOnClickListener(v -> playInDonutStage(song));
+        }
+
         LinearLayout.LayoutParams cardParams =
                 new LinearLayout.LayoutParams(-1, -2);
         cardParams.bottomMargin = dp(8);
@@ -1796,6 +1810,30 @@ public class Stage3SongbookActivity extends Activity {
         }
 
         return card;
+    }
+
+    private StateListDrawable createTvSongCardBackground() {
+        GradientDrawable focused = new GradientDrawable();
+        focused.setColor(Color.rgb(5, 12, 9));
+        focused.setCornerRadius(dp(8));
+        focused.setStroke(dp(4), Color.rgb(80, 255, 150));
+
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(Color.rgb(25, 39, 30));
+        normal.setCornerRadius(dp(8));
+        normal.setStroke(dp(1), Color.rgb(45, 75, 55));
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(
+                new int[]{android.R.attr.state_focused},
+                focused
+        );
+        states.addState(
+                new int[]{android.R.attr.state_pressed},
+                focused
+        );
+        states.addState(new int[]{}, normal);
+        return states;
     }
 
     private void addNote(LinearLayout card, String text, int color) {
