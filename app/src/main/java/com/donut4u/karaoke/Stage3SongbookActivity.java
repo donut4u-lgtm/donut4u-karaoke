@@ -1669,15 +1669,18 @@ public class Stage3SongbookActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        boolean catalog = "CATALOG".equalsIgnoreCase(song.type);
+        boolean soundFont = "SOUNDFONT".equalsIgnoreCase(song.type)
+                || song.title.toLowerCase(Locale.ROOT).endsWith(".sf2");
+        boolean lyricsFile = "LYRICS".equalsIgnoreCase(song.type)
+                || song.title.toLowerCase(Locale.ROOT).endsWith(".lrc");
+
         card.setBackgroundColor(Color.rgb(25, 39, 30));
 
-        // On TV, make the entire song result a selectable remote target.
+        // On TV, make the entire playable song result a selectable remote target.
         // Users should not have to navigate into the small PLAY button.
-        if (tvMode && !catalog
-                && !"SOUNDFONT".equalsIgnoreCase(song.type)
-                && !"LYRICS".equalsIgnoreCase(song.type)
-                && !song.title.toLowerCase(Locale.ROOT).endsWith(".sf2")
-                && !song.title.toLowerCase(Locale.ROOT).endsWith(".lrc")) {
+        if (tvMode && !catalog && !soundFont && !lyricsFile) {
             card.setFocusable(true);
             card.setFocusableInTouchMode(true);
             card.setClickable(true);
