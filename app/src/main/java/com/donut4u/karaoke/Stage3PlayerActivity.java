@@ -860,13 +860,15 @@ public class Stage3PlayerActivity extends Activity {
         lyricsLabel = new TextView(this);
         lyricsLabel.setText("");
         lyricsLabel.setTextColor(WHITE);
-        lyricsLabel.setTextSize(22);
+        lyricsLabel.setTextSize(televisionLayout ? 36 : 22);
         lyricsLabel.setTypeface(
                 Typeface.DEFAULT, Typeface.BOLD);
         lyricsLabel.setGravity(Gravity.CENTER);
         lyricsLabel.setPadding(
                 dp(10), dp(10), dp(10), dp(10));
-        lyricsLabel.setLineSpacing(dp(6), 1.05f);
+        lyricsLabel.setLineSpacing(
+                dp(televisionLayout ? 12 : 6),
+                televisionLayout ? 1.12f : 1.05f);
         lyricsLabel.setIncludeFontPadding(true);
         lyricsLabel.setMaxLines(Integer.MAX_VALUE);
         lyricsLabel.setBreakStrategy(
