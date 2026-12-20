@@ -1044,10 +1044,13 @@ int titleField = 0;
 int sequence = 0;
 
 boolean explicitStanzas = false;
+List<LyricEvent> namedTrackEvents = new ArrayList<>();
 
 for (int track = 0;
 track < trackCount && r.remaining() >= 8;
 track++) {
+
+boolean trackIsLyrics = false;
 
 String chunk = r.ascii(4);
 long length = r.u32();
@@ -1139,6 +1142,17 @@ continue;
 if (type == 0x03) {
 
 String lower = trimmed.toLowerCase(Locale.ROOT);
+
+String trackLabel = lower
+.replaceAll("[^a-z0-9]+", " ")
+.trim();
+
+if (trackLabel.equals("words")
+|| trackLabel.equals("word")
+|| trackLabel.contains("lyric")
+|| trackLabel.contains("karaoke")) {
+trackIsLyrics = true;
+}
 
 if (lower.startsWith("singer:")) {
 singer = removeLabel(trimmed, "singer:");
@@ -1250,7 +1264,8 @@ if (isCredit(trimmed) || isNonLyricTag(trimmed)) {
 continue;
 }
 
-if (!separatorOnly
+if (!trackIsLyrics
+&& !separatorOnly
 && !whitespaceOnly
 && !isLikelyLyricText(trimmed)) {
 continue;
@@ -1272,6 +1287,10 @@ if (type == 0x01) {
 textEvents.add(e);
 } else {
 lyricEvents.add(e);
+}
+
+if (trackIsLyrics) {
+namedTrackEvents.add(e);
 }
 }
 
@@ -1341,7 +1360,9 @@ lyricEventCount++;
 
 List<LyricEvent> chosen;
 
-if (lyricCharacterCount > textCharacterCount) {
+if (!namedTrackEvents.isEmpty()) {
+chosen = namedTrackEvents;
+} else if (lyricCharacterCount > textCharacterCount) {
 chosen = lyricEvents;
 } else if (textCharacterCount > lyricCharacterCount) {
 chosen = textEvents;
@@ -1400,7 +1421,13 @@ composer,
 ppq,
 explicitStanzas);
 
-} catch (Exception ignored) {
+} catch (Exception error) {
+
+android.util.Log.e(
+"Stage3MidiLyrics",
+"Could not parse embedded MIDI/KAR lyrics.",
+error
+);
 
 return empty();
 }
