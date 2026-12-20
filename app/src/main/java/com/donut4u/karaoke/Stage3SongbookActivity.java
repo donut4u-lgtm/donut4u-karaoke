@@ -1707,12 +1707,6 @@ public class Stage3SongbookActivity extends Activity {
         title.setPadding(0, dp(4), 0, dp(8));
         card.addView(title);
 
-        boolean catalog = "CATALOG".equalsIgnoreCase(song.type);
-        boolean soundFont = "SOUNDFONT".equalsIgnoreCase(song.type)
-                || song.title.toLowerCase(Locale.ROOT).endsWith(".sf2");
-        boolean lyricsFile = "LYRICS".equalsIgnoreCase(song.type)
-                || song.title.toLowerCase(Locale.ROOT).endsWith(".lrc");
-
         if (catalog) {
             addNote(card, "SONG INFORMATION ONLY • NO MEDIA LINK",
                     Color.rgb(255, 210, 110));
