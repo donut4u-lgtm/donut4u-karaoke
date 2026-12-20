@@ -173,9 +173,9 @@ public class Stage3SongbookActivity extends Activity {
         root.addView(searchInput,
                 new LinearLayout.LayoutParams(-1, dp(52)));
 
-        if (tvMode) {
-            addTvPhoneKeyboardPanel(root);
-        } else {
+        // TV-only Stage 3 is controlled with the physical TV remote.
+        // Do not show the phone-keyboard pairing panel on the TV.
+        if (!tvMode) {
             Button phoneKeyboardButton =
                     makeButton("PAIR / CONTROL TV");
 
