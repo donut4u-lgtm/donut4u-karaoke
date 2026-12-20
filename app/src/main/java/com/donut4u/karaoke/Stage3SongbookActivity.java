@@ -723,8 +723,33 @@ public class Stage3SongbookActivity extends Activity {
         button.setTextColor(Color.WHITE);
         button.setTextSize(14);
         button.setAllCaps(false);
-        button.setBackgroundTintList(
-                ColorStateList.valueOf(Color.rgb(20, 125, 65)));
+        if (tvMode) {
+            StateListDrawable states = new StateListDrawable();
+
+            GradientDrawable focused = new GradientDrawable();
+            focused.setColor(Color.rgb(5, 12, 9));
+            focused.setCornerRadius(dp(8));
+            focused.setStroke(dp(4), Color.rgb(80, 255, 150));
+
+            GradientDrawable pressed = new GradientDrawable();
+            pressed.setColor(Color.rgb(15, 35, 24));
+            pressed.setCornerRadius(dp(8));
+            pressed.setStroke(dp(2), Color.rgb(80, 255, 150));
+
+            GradientDrawable normal = new GradientDrawable();
+            normal.setColor(Color.rgb(20, 125, 65));
+            normal.setCornerRadius(dp(8));
+
+            states.addState(
+                    new int[]{android.R.attr.state_focused}, focused);
+            states.addState(
+                    new int[]{android.R.attr.state_pressed}, pressed);
+            states.addState(new int[]{}, normal);
+            button.setBackground(states);
+        } else {
+            button.setBackgroundTintList(
+                    ColorStateList.valueOf(Color.rgb(20, 125, 65)));
+        }
         return button;
     }
 
