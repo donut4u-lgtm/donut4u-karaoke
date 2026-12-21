@@ -1337,8 +1337,34 @@ public class Stage4TvActivity extends Activity {
                 );
             }
 
-            try (InputStream input =
-                         getContentResolver().openInputStream(uri);
+            InputStream sourceInput;
+
+            String sourceScheme = uri.getScheme();
+            if ("file".equalsIgnoreCase(sourceScheme)) {
+                String localPath = uri.getPath();
+                if (localPath == null || localPath.trim().isEmpty()) {
+                    throw new IOException(
+                            "The selected local file has no readable path."
+                    );
+                }
+
+                File localFile = new File(localPath);
+                if (!localFile.isFile() || !localFile.canRead()) {
+                    throw new IOException(
+                            "The selected local file cannot be read."
+                    );
+                }
+
+                sourceInput = new java.io.FileInputStream(localFile);
+            } else if ("content".equalsIgnoreCase(sourceScheme)) {
+                sourceInput = getContentResolver().openInputStream(uri);
+            } else {
+                throw new IOException(
+                        "Unsupported source file location: " + sourceScheme
+                );
+            }
+
+            try (InputStream input = sourceInput;
                  FileOutputStream output =
                          new FileOutputStream(temporaryFile)) {
 
