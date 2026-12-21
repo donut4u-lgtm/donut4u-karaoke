@@ -17,7 +17,6 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -1613,27 +1612,6 @@ public class Stage3SongbookActivity extends Activity {
             empty.setPadding(dp(12), dp(24), dp(12), dp(24));
             songList.addView(empty);
         }
-
-        // On TV, place the remote focus on the first playable result.
-        // Never leave focus trapped in the search field after a list refresh.
-        if (tvMode) {
-            songList.post(this::focusFirstPlayableTvResult);
-        }
-    }
-
-    private void focusFirstPlayableTvResult() {
-        if (!tvMode || songList == null || activityDestroyed) {
-            return;
-        }
-
-        for (int i = 0; i < songList.getChildCount(); i++) {
-            View result = songList.getChildAt(i);
-            if (result != null && result.isFocusable()
-                    && result.isEnabled()) {
-                result.requestFocus();
-                return;
-            }
-        }
     }
 
     private void confirmDeleteFromList(Song song) {
@@ -1707,14 +1685,6 @@ public class Stage3SongbookActivity extends Activity {
             card.setFocusableInTouchMode(true);
             card.setClickable(true);
             card.setBackground(createTvSongCardBackground());
-            // Keep normal Android TV key dispatch. The focused card and its
-            // PLAY child must remain available to the remote; do not block
-            // descendant focus or consume DPAD_CENTER before click dispatch.
-            card.setOnFocusChangeListener((v, hasFocus) -> {
-                v.setBackground(hasFocus
-                        ? createTvSongCardFocusedBackground()
-                        : createTvSongCardNormalBackground());
-            });
             card.setOnClickListener(v -> playInDonutStage(song));
         }
 
@@ -1839,34 +1809,27 @@ public class Stage3SongbookActivity extends Activity {
         return card;
     }
 
-    private GradientDrawable createTvSongCardFocusedBackground() {
+    private StateListDrawable createTvSongCardBackground() {
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(Color.rgb(0, 0, 0));
+        focused.setColor(Color.rgb(5, 12, 9));
         focused.setCornerRadius(dp(8));
         focused.setStroke(dp(4), Color.rgb(80, 255, 150));
-        return focused;
-    }
 
-    private GradientDrawable createTvSongCardNormalBackground() {
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(Color.rgb(25, 39, 30));
         normal.setCornerRadius(dp(8));
         normal.setStroke(dp(1), Color.rgb(45, 75, 55));
-        return normal;
-    }
 
-    private StateListDrawable createTvSongCardBackground() {
         StateListDrawable states = new StateListDrawable();
         states.addState(
                 new int[]{android.R.attr.state_focused},
-                createTvSongCardFocusedBackground()
+                focused
         );
         states.addState(
                 new int[]{android.R.attr.state_pressed},
-                createTvSongCardFocusedBackground()
+                focused
         );
-        states.addState(new int[]{},
-                createTvSongCardNormalBackground());
+        states.addState(new int[]{}, normal);
         return states;
     }
 
@@ -1948,11 +1911,23 @@ public class Stage3SongbookActivity extends Activity {
         }
 
         try {
-            // Preserve the original Stage 3 playback route used by the
-            // known-good app: every selected song is handed to
-            // Stage3PlayerActivity through the existing songbook queue.
-            // Stage3PlayerActivity already detects Android TV and builds
-            // its TV layout and MIDI/KAR playback pipeline.
+            Uri selectedUri = Uri.parse(song.uri);
+
+            if (tvMode) {
+                String lrcUri = findMatchingLyricsUri(song);
+
+                // All TV-only Stage 3 selections use the dedicated TV
+                // player. SongHub MIDI is extracted first and must not
+                // fall through to the phone player or its queue handoff.
+                if ("songhub-midi".equalsIgnoreCase(selectedUri.getScheme())) {
+                    playSongHubMidiOnTv(song, lrcUri);
+                } else {
+                    launchTvSongPlayer(song, song.uri, lrcUri);
+                }
+                return;
+            }
+
+            // The phone player retains its existing internal handoff.
             Stage3SongQueue.initialize(this);
             Stage3SongQueue.setNowPlaying(
                     new Stage3SongQueue.QueuedSong(
@@ -1964,13 +1939,13 @@ public class Stage3SongbookActivity extends Activity {
             Intent intent = new Intent(
                     Stage3SongbookActivity.this,
                     Stage3PlayerActivity.class);
-            intent.putExtra(EXTRA_TV_MODE, tvMode);
+            intent.putExtra(EXTRA_TV_MODE, false);
             startActivity(intent);
 
         } catch (Exception e) {
             android.util.Log.e(
                     "Stage3Songbook",
-                    "Could not launch built-in Stage 3 player.",
+                    "Could not launch built-in player.",
                     e);
             Toast.makeText(
                     Stage3SongbookActivity.this,
@@ -2194,8 +2169,8 @@ public class Stage3SongbookActivity extends Activity {
         if (tvMode) {
             registerTvCommandHandler();
 
-            if (songList != null) {
-                songList.post(this::focusFirstPlayableTvResult);
+            if (searchInput != null) {
+                searchInput.requestFocus();
             }
         }
     }
