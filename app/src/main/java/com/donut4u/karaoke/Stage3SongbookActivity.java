@@ -1706,26 +1706,16 @@ public class Stage3SongbookActivity extends Activity {
             card.setFocusable(true);
             card.setFocusableInTouchMode(true);
             card.setClickable(true);
-            card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             card.setBackground(createTvSongCardBackground());
-            // Explicitly repaint the card when Android TV remote focus changes.
-            // Do not rely only on StateListDrawable state propagation.
+            // Keep normal Android TV key dispatch. The focused card and its
+            // PLAY child must remain available to the remote; do not block
+            // descendant focus or consume DPAD_CENTER before click dispatch.
             card.setOnFocusChangeListener((v, hasFocus) -> {
                 v.setBackground(hasFocus
                         ? createTvSongCardFocusedBackground()
                         : createTvSongCardNormalBackground());
             });
             card.setOnClickListener(v -> playInDonutStage(song));
-            card.setOnKeyListener((v, keyCode, event) -> {
-                if (event.getAction() == android.view.KeyEvent.ACTION_UP
-                        && (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER
-                        || keyCode == android.view.KeyEvent.KEYCODE_ENTER
-                        || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-                    v.performClick();
-                    return true;
-                }
-                return false;
-            });
         }
 
         LinearLayout.LayoutParams cardParams =
