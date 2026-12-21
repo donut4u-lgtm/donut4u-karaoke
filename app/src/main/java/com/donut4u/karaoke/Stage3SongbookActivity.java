@@ -17,6 +17,7 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -1612,6 +1613,27 @@ public class Stage3SongbookActivity extends Activity {
             empty.setPadding(dp(12), dp(24), dp(12), dp(24));
             songList.addView(empty);
         }
+
+        // On TV, place the remote focus on the first playable result.
+        // Never leave focus trapped in the search field after a list refresh.
+        if (tvMode) {
+            songList.post(this::focusFirstPlayableTvResult);
+        }
+    }
+
+    private void focusFirstPlayableTvResult() {
+        if (!tvMode || songList == null || activityDestroyed) {
+            return;
+        }
+
+        for (int i = 0; i < songList.getChildCount(); i++) {
+            View result = songList.getChildAt(i);
+            if (result != null && result.isFocusable()
+                    && result.isEnabled()) {
+                result.requestFocus();
+                return;
+            }
+        }
     }
 
     private void confirmDeleteFromList(Song song) {
@@ -1684,8 +1706,19 @@ public class Stage3SongbookActivity extends Activity {
             card.setFocusable(true);
             card.setFocusableInTouchMode(true);
             card.setClickable(true);
+            card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             card.setBackground(createTvSongCardBackground());
             card.setOnClickListener(v -> playInDonutStage(song));
+            card.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() == android.view.KeyEvent.ACTION_UP
+                        && (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                        || keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                        || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                    v.performClick();
+                    return true;
+                }
+                return false;
+            });
         }
 
         LinearLayout.LayoutParams cardParams =
@@ -2169,8 +2202,8 @@ public class Stage3SongbookActivity extends Activity {
         if (tvMode) {
             registerTvCommandHandler();
 
-            if (searchInput != null) {
-                searchInput.requestFocus();
+            if (songList != null) {
+                songList.post(this::focusFirstPlayableTvResult);
             }
         }
     }
