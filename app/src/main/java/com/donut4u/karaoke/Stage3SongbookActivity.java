@@ -1948,23 +1948,11 @@ public class Stage3SongbookActivity extends Activity {
         }
 
         try {
-            Uri selectedUri = Uri.parse(song.uri);
-
-            if (tvMode) {
-                String lrcUri = findMatchingLyricsUri(song);
-
-                // All TV-only Stage 3 selections use the dedicated TV
-                // player. SongHub MIDI is extracted first and must not
-                // fall through to the phone player or its queue handoff.
-                if ("songhub-midi".equalsIgnoreCase(selectedUri.getScheme())) {
-                    playSongHubMidiOnTv(song, lrcUri);
-                } else {
-                    launchTvSongPlayer(song, song.uri, lrcUri);
-                }
-                return;
-            }
-
-            // The phone player retains its existing internal handoff.
+            // Preserve the original Stage 3 playback route used by the
+            // known-good app: every selected song is handed to
+            // Stage3PlayerActivity through the existing songbook queue.
+            // Stage3PlayerActivity already detects Android TV and builds
+            // its TV layout and MIDI/KAR playback pipeline.
             Stage3SongQueue.initialize(this);
             Stage3SongQueue.setNowPlaying(
                     new Stage3SongQueue.QueuedSong(
@@ -1976,13 +1964,13 @@ public class Stage3SongbookActivity extends Activity {
             Intent intent = new Intent(
                     Stage3SongbookActivity.this,
                     Stage3PlayerActivity.class);
-            intent.putExtra(EXTRA_TV_MODE, false);
+            intent.putExtra(EXTRA_TV_MODE, tvMode);
             startActivity(intent);
 
         } catch (Exception e) {
             android.util.Log.e(
                     "Stage3Songbook",
-                    "Could not launch built-in player.",
+                    "Could not launch built-in Stage 3 player.",
                     e);
             Toast.makeText(
                     Stage3SongbookActivity.this,
