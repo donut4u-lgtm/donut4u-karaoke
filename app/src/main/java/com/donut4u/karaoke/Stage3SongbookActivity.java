@@ -1708,6 +1708,13 @@ public class Stage3SongbookActivity extends Activity {
             card.setClickable(true);
             card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             card.setBackground(createTvSongCardBackground());
+            // Explicitly repaint the card when Android TV remote focus changes.
+            // Do not rely only on StateListDrawable state propagation.
+            card.setOnFocusChangeListener((v, hasFocus) -> {
+                v.setBackground(hasFocus
+                        ? createTvSongCardFocusedBackground()
+                        : createTvSongCardNormalBackground());
+            });
             card.setOnClickListener(v -> playInDonutStage(song));
             card.setOnKeyListener((v, keyCode, event) -> {
                 if (event.getAction() == android.view.KeyEvent.ACTION_UP
@@ -1842,27 +1849,34 @@ public class Stage3SongbookActivity extends Activity {
         return card;
     }
 
-    private StateListDrawable createTvSongCardBackground() {
+    private GradientDrawable createTvSongCardFocusedBackground() {
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(Color.rgb(5, 12, 9));
+        focused.setColor(Color.rgb(0, 0, 0));
         focused.setCornerRadius(dp(8));
         focused.setStroke(dp(4), Color.rgb(80, 255, 150));
+        return focused;
+    }
 
+    private GradientDrawable createTvSongCardNormalBackground() {
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(Color.rgb(25, 39, 30));
         normal.setCornerRadius(dp(8));
         normal.setStroke(dp(1), Color.rgb(45, 75, 55));
+        return normal;
+    }
 
+    private StateListDrawable createTvSongCardBackground() {
         StateListDrawable states = new StateListDrawable();
         states.addState(
                 new int[]{android.R.attr.state_focused},
-                focused
+                createTvSongCardFocusedBackground()
         );
         states.addState(
                 new int[]{android.R.attr.state_pressed},
-                focused
+                createTvSongCardFocusedBackground()
         );
-        states.addState(new int[]{}, normal);
+        states.addState(new int[]{},
+                createTvSongCardNormalBackground());
         return states;
     }
 
